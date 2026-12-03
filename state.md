@@ -20,7 +20,7 @@
     - Base test/lint/typecheck commands execute cleanly in `services/api` and `services/ai`.
   - **Status:** Done
 
-- [ ] **T-02: Auth, JWT Refresh & Multi-User Isolation (Node.js API)**
+- [x] **T-02: Auth, JWT Refresh & Multi-User Isolation (Node.js API)**
   - **Type:** Backend (Vertical Slice)
   - **Blocked by:** T-01
   - **Read before starting:** `specs/architecture.md`, `specs/data-and-sync.md`
@@ -29,7 +29,7 @@
     - `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout` implemented with password hashing and rotated refresh tokens.
     - Auth middleware verifies JWT access tokens and attaches `req.userId`.
     - Unit and integration tests pass.
-  - **Status:** Pending
+  - **Status:** Done
 
 - [ ] **T-03: Bank Accounts & Manual Balance Tracking (Node.js API)**
   - **Type:** Backend (Vertical Slice)
