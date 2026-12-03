@@ -1,121 +1,269 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
+import 'screens/auth_screen.dart';
+import 'services/api_client.dart';
+import 'services/local_queue.dart';
+import 'services/sms_capture_service.dart';
+import 'services/sms_parser.dart';
+import 'theme/app_theme.dart';
+
 void main() {
-  runApp(const MyApp());
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const SmartTrackApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class SmartTrackApp extends StatefulWidget {
+  const SmartTrackApp({
+    super.key,
+    this.apiClient,
+    this.localQueue,
+    this.smsCapture,
+  });
 
-  // This widget is the root of your application.
+  final ApiClient? apiClient;
+  final LocalQueueService? localQueue;
+  final MethodChannelSmsCaptureService? smsCapture;
+
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
-    );
+  State<SmartTrackApp> createState() => _SmartTrackAppState();
+}
+
+class _SmartTrackAppState extends State<SmartTrackApp> {
+  late final ApiClient _apiClient = widget.apiClient ?? ApiClient();
+  late final LocalQueueService _queue = widget.localQueue ?? LocalQueueService();
+  late final MethodChannelSmsCaptureService _smsCapture =
+      widget.smsCapture ?? MethodChannelSmsCaptureService();
+
+  AuthUser? _currentUser;
+  bool _checkingSession = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreSession();
   }
-}
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
-
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
-
-  void _incrementCounter() {
+  Future<void> _restoreSession() async {
+    final hasSession = await _apiClient.hasSession();
+    final user = hasSession ? await _apiClient.getStoredUser() : null;
+    if (!mounted) return;
     setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+      _currentUser = user;
+      _checkingSession = false;
     });
   }
 
   @override
+  void dispose() {
+    if (widget.smsCapture == null) {
+      _smsCapture.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
+    return MaterialApp(
+      title: 'Smart-Track-AI',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: ThemeMode.system,
+      home: _checkingSession
+          ? const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            )
+          : _currentUser == null
+              ? AuthScreen(
+                  apiClient: _apiClient,
+                  onAuthenticated: (user) {
+                    setState(() => _currentUser = user);
+                  },
+                )
+              : _SyncShellScreen(
+                  user: _currentUser!,
+                  apiClient: _apiClient,
+                  queue: _queue,
+                  smsCapture: _smsCapture,
+                  onLogout: () async {
+                    await _apiClient.logout();
+                    if (!mounted) return;
+                    setState(() => _currentUser = null);
+                  },
+                ),
+    );
+  }
+}
+
+class _SyncShellScreen extends StatefulWidget {
+  const _SyncShellScreen({
+    required this.user,
+    required this.apiClient,
+    required this.queue,
+    required this.smsCapture,
+    required this.onLogout,
+  });
+
+  final AuthUser user;
+  final ApiClient apiClient;
+  final LocalQueueService queue;
+  final MethodChannelSmsCaptureService smsCapture;
+  final VoidCallback onLogout;
+
+  @override
+  State<_SyncShellScreen> createState() => _SyncShellScreenState();
+}
+
+class _SyncShellScreenState extends State<_SyncShellScreen> {
+  StreamSubscription<RawSmsMessage>? _smsSub;
+  int _pendingCount = 0;
+  bool _busy = false;
+  String? _statusMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshPendingCount();
+    _smsSub = widget.smsCapture.onSmsReceived.listen(_handleIncomingSms);
+  }
+
+  Future<void> _handleIncomingSms(RawSmsMessage msg) async {
+    final parsed = BankSmsParser.parse(
+      msg.body,
+      sender: msg.sender,
+      receivedAt: msg.receivedAt,
+      userId: widget.user.id,
+    );
+    if (parsed == null) return;
+
+    await widget.queue.enqueue(parsed, userId: widget.user.id);
+    await _refreshPendingCount();
+  }
+
+  Future<void> _refreshPendingCount() async {
+    final count = await widget.queue.pendingCount();
+    if (!mounted) return;
+    setState(() => _pendingCount = count);
+  }
+
+  Future<void> _scanAndSync() async {
+    setState(() {
+      _busy = true;
+      _statusMessage = null;
+    });
+    try {
+      final scanned = await widget.smsCapture.scanAndQueueRecentSms(
+        queue: widget.queue,
+        userId: widget.user.id,
+      );
+      final result = await widget.apiClient.syncPendingQueue(widget.queue);
+      await _refreshPendingCount();
+      if (!mounted) return;
+      setState(() {
+        _statusMessage =
+            'Scanned $scanned bank SMS · Synced ${result.syncedDedupeKeys.length} transactions';
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _statusMessage = 'Sync queued offline (${e.message})');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _statusMessage = 'SMS scan queued offline');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _smsSub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final textTheme = Theme.of(context).textTheme;
+
     return Scaffold(
       appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
+        title: const Text('Smart-Track-AI'),
+        actions: [
+          IconButton(
+            onPressed: widget.onLogout,
+            tooltip: 'Sign out',
+            icon: const Icon(Icons.logout_outlined),
+          ),
+        ],
       ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
+      body: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Signed in as ${widget.user.name}',
+                      style: textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      widget.user.email,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Pending Offline Queue',
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: colors.textSecondary,
+                          ),
+                        ),
+                        Text(
+                          '$_pendingCount',
+                          style: AppTheme.monoStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: _pendingCount > 0
+                                ? colors.semanticWarning
+                                : colors.semanticCredit,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    ElevatedButton.icon(
+                      onPressed: _busy ? null : _scanAndSync,
+                      icon: const Icon(Icons.sync_outlined, size: 18),
+                      label: Text(_busy ? 'Scanning & Syncing...' : 'Scan & Sync SMS'),
+                    ),
+                    if (_statusMessage != null) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      Text(
+                        _statusMessage!,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ],
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
       ),
     );
   }

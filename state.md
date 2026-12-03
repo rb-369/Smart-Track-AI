@@ -109,7 +109,7 @@
     - Build (`next build`) and lint pass without errors.
   - **Status:** Pending
 
-- [ ] **T-10: Flutter Android App — Design System, Auth & Bank SMS Capture/Sync**
+- [x] **T-10: Flutter Android App — Design System, Auth & Bank SMS Capture/Sync**
   - **Type:** Frontend / Mobile
   - **Blocked by:** T-06
   - **Read before starting:** `specs/design.md`, `specs/data-and-sync.md`, `specs/use-cases.md`
@@ -118,7 +118,7 @@
     - Bank SMS parser handles IOB, HDFC, SBI, ICICI, and generic Indian UPI debit/credit SMS formats.
     - Local SQLite offline queue + `dedupeKey` generation + batch sync to `POST /api/transactions/sync`.
     - Flutter unit tests for SMS parser & deduplication pass.
-  - **Status:** Pending
+  - **Status:** Done
 
 - [ ] **T-11: Flutter Android App — Inbox, Overview, Transactions & AI Insights**
   - **Type:** Frontend / Mobile

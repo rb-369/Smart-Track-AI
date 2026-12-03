@@ -1,30 +1,51 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 
-import 'package:smart_track_mobile/main.dart';
+import 'package:smart_track_mobile/screens/auth_screen.dart';
+import 'package:smart_track_mobile/services/api_client.dart';
+import 'package:smart_track_mobile/theme/app_theme.dart';
+
+class _InMemoryTokenStorage implements TokenStorage {
+  final Map<String, String> _store = {};
+
+  @override
+  Future<void> deleteAll() async => _store.clear();
+
+  @override
+  Future<String?> read(String key) async => _store[key];
+
+  @override
+  Future<void> write(String key, String value) async => _store[key] = value;
+}
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  testWidgets('AuthScreen renders editorial theme and toggles login/register',
+      (WidgetTester tester) async {
+    final apiClient = ApiClient(tokenStorage: _InMemoryTokenStorage());
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: AuthScreen(
+          apiClient: apiClient,
+          onAuthenticated: (_) {},
+        ),
+      ),
+    );
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('Smart-Track-AI'), findsOneWidget);
+    expect(find.text('Sign in to your ledger'), findsOneWidget);
+    expect(find.text('Sign In'), findsOneWidget);
+
+    await tester.tap(find.text('New to Smart-Track-AI? Create account'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Create your account'), findsOneWidget);
+    expect(find.text('Create Account'), findsOneWidget);
   });
 }
