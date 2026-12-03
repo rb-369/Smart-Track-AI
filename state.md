@@ -76,7 +76,7 @@
     - Tests pass.
   - **Status:** Done
 
-- [ ] **T-07: Analytics, Subscriptions & Explainable RAG Insights Endpoints (Node.js API)**
+- [x] **T-07: Analytics, Subscriptions & Explainable RAG Insights Endpoints (Node.js API)**
   - **Type:** Backend (Vertical Slice)
   - **Blocked by:** T-06
   - **Read before starting:** `specs/agent-and-tools.md`, `specs/use-cases.md`
@@ -85,7 +85,7 @@
     - `GET /api/analytics/anomalies` and `GET /api/subscriptions` return user-scoped ML results.
     - `POST /api/insights/ask` and `GET /api/insights` proxy grounded RAG Q&A and persist cited insights.
     - Tests pass.
-  - **Status:** Pending
+  - **Status:** Done
 
 - [ ] **T-08: Next.js Web Dashboard — Design System, Auth & Overview/Transactions**
   - **Type:** Frontend
