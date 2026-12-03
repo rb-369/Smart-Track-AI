@@ -86,6 +86,47 @@ export interface TransactionsListResponse {
   needsContextCount: number;
 }
 
+export interface BankAccount {
+  id: string;
+  userId: string;
+  bankName: string;
+  accountLast4: string;
+  manualBalance: number;
+  lastBalanceUpdatedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubscriptionItem {
+  id: string;
+  userId: string;
+  merchantNormalized: string;
+  averageAmount: number;
+  cadenceDays: number;
+  nextExpectedDate: string;
+  confidence: number;
+  transactionIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InsightItem {
+  id: string;
+  userId: string;
+  type: string;
+  title: string;
+  narrative: string;
+  citedTransactionIds: string[];
+  period: string;
+  createdAt: string;
+}
+
+export interface AskInsightResponse {
+  insight: InsightItem;
+  answer: string;
+  citedTransactionIds: string[];
+}
+
 export class ApiError extends Error {
   status: number;
   details?: unknown;
@@ -322,5 +363,49 @@ export const api = {
         body: JSON.stringify(body),
       }
     );
+  },
+
+  getAccounts() {
+    return apiFetch<{ accounts: BankAccount[] }>("/api/accounts");
+  },
+
+  createAccount(data: {
+    bankName: string;
+    accountLast4: string;
+    manualBalance?: number;
+  }) {
+    return apiFetch<{ account: BankAccount }>("/api/accounts", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  updateAccountBalance(id: string, manualBalance: number) {
+    return apiFetch<{ account: BankAccount }>(
+      `/api/accounts/${encodeURIComponent(id)}/balance`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ manualBalance }),
+      }
+    );
+  },
+
+  getSubscriptions() {
+    return apiFetch<{ subscriptions: SubscriptionItem[] }>("/api/subscriptions");
+  },
+
+  getAnomalies() {
+    return apiFetch<{ anomalies: Transaction[] }>("/api/analytics/anomalies");
+  },
+
+  askInsight(question: string, month?: string) {
+    return apiFetch<AskInsightResponse>("/api/insights/ask", {
+      method: "POST",
+      body: JSON.stringify(month ? { question, month } : { question }),
+    });
+  },
+
+  getInsights() {
+    return apiFetch<{ insights: InsightItem[] }>("/api/insights");
   },
 };

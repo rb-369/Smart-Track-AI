@@ -98,7 +98,7 @@
     - Transactions page supports `needs_context` filter and inline context/note/tag editing.
   - **Status:** Done
 
-- [ ] **T-09: Next.js Web Dashboard — Accounts, Subscriptions & Explainable AI Insights**
+- [x] **T-09: Next.js Web Dashboard — Accounts, Subscriptions & Explainable AI Insights**
   - **Type:** Frontend
   - **Blocked by:** T-08
   - **Read before starting:** `specs/design.md`, `specs/use-cases.md`
@@ -107,7 +107,7 @@
     - Subscriptions & Anomalies views display recurring charges and flagged unusual spending.
     - AI Insights page supports natural-language RAG Q&A with clickable cited transaction pills.
     - Build (`next build`) and lint pass without errors.
-  - **Status:** Pending
+  - **Status:** Done
 
 - [x] **T-10: Flutter Android App — Design System, Auth & Bank SMS Capture/Sync**
   - **Type:** Frontend / Mobile
