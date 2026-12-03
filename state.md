@@ -87,7 +87,7 @@
     - Tests pass.
   - **Status:** Done
 
-- [ ] **T-08: Next.js Web Dashboard — Design System, Auth & Overview/Transactions**
+- [x] **T-08: Next.js Web Dashboard — Design System, Auth & Overview/Transactions**
   - **Type:** Frontend
   - **Blocked by:** T-07
   - **Read before starting:** `specs/design.md`, `specs/use-cases.md`
@@ -96,7 +96,7 @@
     - Login/Register flow with JWT refresh handling.
     - Overview page shows monthly spend vs. forecast, category breakdown, and daily chart.
     - Transactions page supports `needs_context` filter and inline context/note/tag editing.
-  - **Status:** Pending
+  - **Status:** Done
 
 - [ ] **T-09: Next.js Web Dashboard — Accounts, Subscriptions & Explainable AI Insights**
   - **Type:** Frontend
