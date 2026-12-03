@@ -120,7 +120,7 @@
     - Flutter unit tests for SMS parser & deduplication pass.
   - **Status:** Done
 
-- [ ] **T-11: Flutter Android App — Inbox, Overview, Transactions & AI Insights**
+- [x] **T-11: Flutter Android App — Inbox, Overview, Transactions & AI Insights**
   - **Type:** Frontend / Mobile
   - **Blocked by:** T-07, T-10
   - **Read before starting:** `specs/design.md`, `specs/use-cases.md`
@@ -129,9 +129,10 @@
     - Inbox card allows quick category/tag/note entry + optional local push notification prompt.
     - Overview includes manual bank balance editor, forecast pace, and category breakdown.
     - Insights tab displays anomalies, recurring subscriptions, and RAG Q&A chat.
-  - **Status:** Pending
+  - **Status:** Done
 
 ---
 
 ## Session Handoff Log
 - *2026-12-04*: Initialized `specs/` and `state.md` vertical-slice implementation ledger.
+- *2026-12-04*: Completed all 11 vertical-slice tickets (T-01 through T-11) across `services/api`, `services/ai`, `apps/web`, and `apps/mobile`.

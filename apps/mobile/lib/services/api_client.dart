@@ -2,8 +2,11 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
+import '../models/api_models.dart';
 import 'local_queue.dart';
 import 'sms_parser.dart';
+
+export '../models/api_models.dart';
 
 /// Authenticated user profile returned by `/api/auth/*`.
 class AuthUser {
@@ -270,6 +273,235 @@ class ApiClient {
     final result = await syncTransactions(parsed);
     await queue.markSynced(pending.map((row) => row.dedupeKey).toList());
     return result;
+  }
+
+  /// Fetches monthly spend, category breakdown, and forecast pace from `GET /api/analytics/overview`.
+  Future<OverviewData> fetchOverview({String? month}) async {
+    final query = (month != null && month.isNotEmpty)
+        ? '?month=${Uri.encodeQueryComponent(month)}'
+        : '';
+    final body = await _authorizedJson(
+      'GET',
+      '/api/analytics/overview$query',
+      fallbackError: 'Failed to load overview',
+    );
+    return OverviewData.fromJson(body);
+  }
+
+  /// Fetches transactions from `GET /api/transactions`.
+  Future<TransactionsPage> fetchTransactions({
+    String? status,
+    String? category,
+    int limit = 50,
+  }) async {
+    final params = <String, String>{'limit': limit.toString()};
+    if (status != null && status.isNotEmpty) params['status'] = status;
+    if (category != null && category.isNotEmpty) params['category'] = category;
+    final query = Uri(queryParameters: params).query;
+    final body = await _authorizedJson(
+      'GET',
+      '/api/transactions?$query',
+      fallbackError: 'Failed to load transactions',
+    );
+    final rawList = body['transactions'];
+    final items = rawList is List
+        ? rawList
+            .whereType<Map<String, dynamic>>()
+            .map(TransactionItem.fromJson)
+            .toList()
+        : const <TransactionItem>[];
+    final needsContextCount =
+        (body['needsContextCount'] as num?)?.toInt() ?? 0;
+    return TransactionsPage(
+      transactions: items,
+      needsContextCount: needsContextCount,
+    );
+  }
+
+  /// Updates user context (note, tags, category) via `PATCH /api/transactions/:id/context`.
+  Future<TransactionItem> updateTransactionContext(
+    String id, {
+    String? note,
+    List<String>? tags,
+    String? category,
+  }) async {
+    final payload = <String, dynamic>{};
+    if (note != null) payload['note'] = note;
+    if (tags != null) payload['tags'] = tags;
+    if (category != null && category.isNotEmpty) payload['category'] = category;
+
+    final body = await _authorizedJson(
+      'PATCH',
+      '/api/transactions/${Uri.encodeComponent(id)}/context',
+      payload: payload,
+      fallbackError: 'Failed to update transaction context',
+    );
+    final txJson = body['transaction'];
+    if (txJson is! Map<String, dynamic>) {
+      throw const ApiException('Malformed transaction response');
+    }
+    return TransactionItem.fromJson(txJson);
+  }
+
+  /// Fetches detected bank accounts from `GET /api/accounts`.
+  Future<List<AccountItem>> fetchAccounts() async {
+    final body = await _authorizedJson(
+      'GET',
+      '/api/accounts',
+      fallbackError: 'Failed to load accounts',
+    );
+    final raw = body['accounts'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(AccountItem.fromJson)
+        .toList();
+  }
+
+  /// Updates manual balance for an account via `PATCH /api/accounts/:id/balance`.
+  Future<AccountItem> updateAccountBalance(
+    String id,
+    double manualBalance,
+  ) async {
+    final body = await _authorizedJson(
+      'PATCH',
+      '/api/accounts/${Uri.encodeComponent(id)}/balance',
+      payload: {'manualBalance': manualBalance},
+      fallbackError: 'Failed to update account balance',
+    );
+    final accJson = body['account'];
+    if (accJson is! Map<String, dynamic>) {
+      throw const ApiException('Malformed account response');
+    }
+    return AccountItem.fromJson(accJson);
+  }
+
+  /// Fetches flagged anomaly transactions from `GET /api/analytics/anomalies`.
+  Future<List<TransactionItem>> fetchAnomalies() async {
+    final body = await _authorizedJson(
+      'GET',
+      '/api/analytics/anomalies',
+      fallbackError: 'Failed to load anomalies',
+    );
+    final raw = body['anomalies'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(TransactionItem.fromJson)
+        .toList();
+  }
+
+  /// Fetches detected recurring subscriptions from `GET /api/subscriptions`.
+  Future<List<SubscriptionItem>> fetchSubscriptions() async {
+    final body = await _authorizedJson(
+      'GET',
+      '/api/subscriptions',
+      fallbackError: 'Failed to load subscriptions',
+    );
+    final raw = body['subscriptions'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(SubscriptionItem.fromJson)
+        .toList();
+  }
+
+  /// Submits a natural-language question to `POST /api/insights/ask`.
+  Future<AskInsightResult> askInsight(String question) async {
+    final body = await _authorizedJson(
+      'POST',
+      '/api/insights/ask',
+      payload: {'question': question.trim()},
+      fallbackError: 'Failed to ask insight',
+    );
+    final insightJson = body['insight'] is Map<String, dynamic>
+        ? body['insight'] as Map<String, dynamic>
+        : <String, dynamic>{
+            'title': question,
+            'narrative': body['answer'] ?? '',
+            'citedTransactionIds': body['citedTransactionIds'] ?? const [],
+          };
+    final insight = InsightItem.fromJson(insightJson);
+    final rawCited = body['citedTransactionIds'];
+    final cited = rawCited is List
+        ? rawCited.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+        : insight.citedTransactionIds;
+    final answer = (body['answer'] as String?)?.trim().isNotEmpty == true
+        ? (body['answer'] as String).trim()
+        : insight.narrative;
+    return AskInsightResult(
+      insight: insight,
+      answer: answer,
+      citedTransactionIds: cited,
+    );
+  }
+
+  /// Fetches saved explainable insights from `GET /api/insights`.
+  Future<List<InsightItem>> fetchInsights() async {
+    final body = await _authorizedJson(
+      'GET',
+      '/api/insights',
+      fallbackError: 'Failed to load insights',
+    );
+    final raw = body['insights'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(InsightItem.fromJson)
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> _authorizedJson(
+    String method,
+    String path, {
+    Map<String, dynamic>? payload,
+    required String fallbackError,
+  }) async {
+    var res = await _sendAuthorized(method, path, payload: payload);
+    if (res.statusCode == 401) {
+      final refreshed = await refresh();
+      if (refreshed) {
+        res = await _sendAuthorized(method, path, payload: payload);
+      }
+    }
+
+    final body = _decodeJson(res);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw ApiException(
+        (body['error'] ?? body['message'] ?? fallbackError) as String,
+        statusCode: res.statusCode,
+      );
+    }
+    return body;
+  }
+
+  Future<http.Response> _sendAuthorized(
+    String method,
+    String path, {
+    Map<String, dynamic>? payload,
+  }) async {
+    final token = await getAccessToken();
+    if (token == null || token.isEmpty) {
+      throw const ApiException('Not authenticated', statusCode: 401);
+    }
+
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $token',
+    };
+    final uri = _uri(path);
+    final encoded = payload != null ? jsonEncode(payload) : null;
+
+    switch (method) {
+      case 'GET':
+        return _http.get(uri, headers: headers);
+      case 'POST':
+        return _http.post(uri, headers: headers, body: encoded);
+      case 'PATCH':
+        return _http.patch(uri, headers: headers, body: encoded);
+      default:
+        throw ArgumentError('Unsupported HTTP method: $method');
+    }
   }
 
   Future<http.Response> _sendSyncRequest(
