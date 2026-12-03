@@ -9,7 +9,7 @@
 
 ## Active Tickets
 
-- [ ] **T-01: Monorepo Scaffolding, Docker Compose & Base Tooling**
+- [x] **T-01: Monorepo Scaffolding, Docker Compose & Base Tooling**
   - **Type:** Scaffolding
   - **Blocked by:** None
   - **Read before starting:** `specs/architecture.md`
@@ -18,7 +18,7 @@
     - `services/api` (Node.js/TypeScript + Fastify + Vitest), `services/ai` (Python FastAPI + pytest), `apps/web` (Next.js App Router + Tailwind), and `apps/mobile` (Flutter) skeletons exist.
     - `.gitignore` and `.env.example` are configured without secrets.
     - Base test/lint/typecheck commands execute cleanly in `services/api` and `services/ai`.
-  - **Status:** Pending
+  - **Status:** Done
 
 - [ ] **T-02: Auth, JWT Refresh & Multi-User Isolation (Node.js API)**
   - **Type:** Backend (Vertical Slice)
