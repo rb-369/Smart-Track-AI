@@ -64,7 +64,7 @@
     - Pytest unit tests pass for cold-start and trained paths.
   - **Status:** Done
 
-- [ ] **T-06: Transaction Sync, Deduplication & Post-Payment Context Flow (Node.js API)**
+- [x] **T-06: Transaction Sync, Deduplication & Post-Payment Context Flow (Node.js API)**
   - **Type:** Backend (Vertical Slice)
   - **Blocked by:** T-03, T-05
   - **Read before starting:** `specs/data-and-sync.md`, `specs/use-cases.md`
@@ -74,7 +74,7 @@
     - `GET /api/transactions` supports filtering by `status`, `category`, `accountId`, and date range.
     - `PATCH /api/transactions/:id/context` updates note/tags/category, sets `status: "completed"`, and triggers Qdrant re-embed.
     - Tests pass.
-  - **Status:** Pending
+  - **Status:** Done
 
 - [ ] **T-07: Analytics, Subscriptions & Explainable RAG Insights Endpoints (Node.js API)**
   - **Type:** Backend (Vertical Slice)

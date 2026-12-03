@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { accountRoutes } from "./routes/accounts.js";
 import { authRoutes } from "./routes/auth.js";
+import { transactionRoutes } from "./routes/transactions.js";
 
 export function buildApp(): FastifyInstance {
   const app = Fastify({
@@ -13,6 +14,7 @@ export function buildApp(): FastifyInstance {
 
   app.register(authRoutes, { prefix: "/api/auth" });
   app.register(accountRoutes, { prefix: "/api/accounts" });
+  app.register(transactionRoutes, { prefix: "/api/transactions" });
 
   return app;
 }
