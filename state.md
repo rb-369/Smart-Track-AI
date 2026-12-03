@@ -31,7 +31,7 @@
     - Unit and integration tests pass.
   - **Status:** Done
 
-- [ ] **T-03: Bank Accounts & Manual Balance Tracking (Node.js API)**
+- [x] **T-03: Bank Accounts & Manual Balance Tracking (Node.js API)**
   - **Type:** Backend (Vertical Slice)
   - **Blocked by:** T-02
   - **Read before starting:** `specs/data-and-sync.md`, `specs/use-cases.md`
@@ -40,7 +40,7 @@
     - `GET /api/accounts`, `POST /api/accounts`, and `PATCH /api/accounts/:id/balance` implemented.
     - Manual balance updates update `manualBalance` and `lastBalanceUpdatedAt` without auto-overwriting from SMS.
     - Unit and integration tests pass.
-  - **Status:** Pending
+  - **Status:** Done
 
 - [x] **T-04: Python AI Service — Configurable LLM Adapter, PII Scrubber & Qdrant RAG Store**
   - **Type:** Backend (Vertical Slice)
