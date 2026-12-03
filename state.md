@@ -42,7 +42,7 @@
     - Unit and integration tests pass.
   - **Status:** Pending
 
-- [ ] **T-04: Python AI Service — Configurable LLM Adapter, PII Scrubber & Qdrant RAG Store**
+- [x] **T-04: Python AI Service — Configurable LLM Adapter, PII Scrubber & Qdrant RAG Store**
   - **Type:** Backend (Vertical Slice)
   - **Blocked by:** T-01
   - **Read before starting:** `specs/architecture.md`, `specs/agent-and-tools.md`, `specs/data-and-sync.md`
@@ -51,9 +51,9 @@
     - PII scrubber masks account numbers, phone numbers, and ref IDs before external LLM calls.
     - Local `sentence-transformers/all-MiniLM-L6-v2` embedder + Qdrant `transactions_rag` store enforces `userId` payload filtering.
     - Internal `X-Internal-Secret` middleware and pytest unit tests pass.
-  - **Status:** Pending
+  - **Status:** Done
 
-- [ ] **T-05: Python AI Service — Hybrid Categorization, Anomaly Detection, Forecasting & Subscriptions**
+- [x] **T-05: Python AI Service — Hybrid Categorization, Anomaly Detection, Forecasting & Subscriptions**
   - **Type:** Backend (Vertical Slice)
   - **Blocked by:** T-04
   - **Read before starting:** `specs/agent-and-tools.md`, `specs/data-and-sync.md`
@@ -62,7 +62,7 @@
     - Anomaly detection (MAD z-score + `IsolationForest` at `>= 20` txns), monthly forecasting, and recurring subscription clustering implemented.
     - Internal FastAPI endpoints `/internal/categorize`, `/internal/rag/upsert`, `/internal/analytics/run`, and `/internal/insights/ask` implemented.
     - Pytest unit tests pass for cold-start and trained paths.
-  - **Status:** Pending
+  - **Status:** Done
 
 - [ ] **T-06: Transaction Sync, Deduplication & Post-Payment Context Flow (Node.js API)**
   - **Type:** Backend (Vertical Slice)
