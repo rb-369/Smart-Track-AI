@@ -2,8 +2,9 @@ import { z } from "zod";
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  PORT: z.coerce.number().int().positive().default(3001),
+  PORT: z.coerce.number().int().positive().default(4000),
   HOST: z.string().min(1).default("0.0.0.0"),
+  CORS_ORIGIN: z.string().default("http://localhost:3000"),
   MONGO_URI: z.string().min(1).default("mongodb://localhost:27017/smart_track_ai"),
   JWT_ACCESS_SECRET: z.string().min(1).default("dev-access-secret-change-in-prod"),
   JWT_REFRESH_SECRET: z.string().min(1).default("dev-refresh-secret-change-in-prod"),
