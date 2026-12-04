@@ -188,7 +188,16 @@ export async function analyticsRoutes(app: FastifyInstance): Promise<void> {
       let subscriptions: unknown[] = [];
 
       if (aiResult !== null) {
-        forecast = aiResult.forecast ?? fallbackForecast;
+        const rawForecast = aiResult.forecast;
+        if (rawForecast && typeof rawForecast === "object") {
+          const f = { ...(rawForecast as Record<string, unknown>) };
+          if (f.projectedSpend === undefined && f.projectedTotal !== undefined) {
+            f.projectedSpend = f.projectedTotal;
+          }
+          forecast = f;
+        } else {
+          forecast = fallbackForecast;
+        }
         anomalies = Array.isArray(aiResult.anomalies) ? aiResult.anomalies : [];
         subscriptions = Array.isArray(aiResult.subscriptions)
           ? aiResult.subscriptions

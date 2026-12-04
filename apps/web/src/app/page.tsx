@@ -98,7 +98,10 @@ export default function OverviewPage() {
     }
   }, [user, loadData]);
 
-  const projected = overview?.forecast?.projectedSpend ?? 0;
+  const projected =
+    overview?.forecast?.projectedSpend ??
+    overview?.forecast?.projectedTotal ??
+    0;
   const totalSpend = overview?.totalSpend ?? 0;
   const spendRatio =
     projected > 0 ? Math.min(100, Math.round((totalSpend / projected) * 100)) : 0;

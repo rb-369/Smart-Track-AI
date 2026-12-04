@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/api_client.dart';
 import '../theme/app_theme.dart';
+import '../widgets/server_url_dialog.dart';
 
 /// Clean Login / Register screen styled with Crisp Editorial Fintech tokens.
 class AuthScreen extends StatefulWidget {
@@ -9,10 +10,12 @@ class AuthScreen extends StatefulWidget {
     super.key,
     required this.apiClient,
     required this.onAuthenticated,
+    this.onToggleTheme,
   });
 
   final ApiClient apiClient;
   final ValueChanged<AuthUser> onAuthenticated;
+  final VoidCallback? onToggleTheme;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -81,10 +84,21 @@ class _AuthScreenState extends State<AuthScreen> {
     });
   }
 
+  Future<void> _editServerUrl() async {
+    final saved = await showServerUrlDialog(
+      context,
+      apiClient: widget.apiClient,
+    );
+    if (saved && mounted) {
+      setState(() => _errorMessage = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final textTheme = Theme.of(context).textTheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       body: SafeArea(
@@ -132,9 +146,66 @@ class _AuthScreenState extends State<AuthScreen> {
                           ],
                         ),
                       ),
+                      if (widget.onToggleTheme != null)
+                        IconButton(
+                          onPressed: widget.onToggleTheme,
+                          tooltip: isDark ? 'Warm Stone Light' : 'Obsidian Dark',
+                          icon: Icon(
+                            isDark
+                                ? Icons.light_mode_outlined
+                                : Icons.dark_mode_outlined,
+                            color: colors.textSecondary,
+                          ),
+                        ),
                     ],
                   ),
-                  const SizedBox(height: AppSpacing.xxl),
+                  const SizedBox(height: AppSpacing.md),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: InkWell(
+                      onTap: _editServerUrl,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.bgSubtle,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: colors.borderSubtle),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.dns_outlined,
+                              size: 14,
+                              color: colors.accentPrimary,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                widget.apiClient.baseUrl,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTheme.monoStyle(
+                                  fontSize: 11,
+                                  color: colors.textSecondary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.edit_outlined,
+                              size: 13,
+                              color: colors.textSecondary,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(AppSpacing.xl),

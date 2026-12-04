@@ -167,7 +167,10 @@ class ForecastSummary {
 
   factory ForecastSummary.fromJson(Map<String, dynamic> json) {
     return ForecastSummary(
-      projectedSpend: (json['projectedSpend'] as num?)?.toDouble() ?? 0.0,
+      projectedSpend:
+          ((json['projectedSpend'] ?? json['projectedTotal']) as num?)
+                  ?.toDouble() ??
+              0.0,
       currentSpend: (json['currentSpend'] as num?)?.toDouble() ?? 0.0,
       daysElapsed: (json['daysElapsed'] as num?)?.toInt() ?? 1,
       daysInMonth: (json['daysInMonth'] as num?)?.toInt() ?? 30,

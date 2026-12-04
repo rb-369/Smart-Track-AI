@@ -6,6 +6,7 @@ import '../services/local_queue.dart';
 import '../services/sms_capture_service.dart';
 import '../services/sms_parser.dart';
 import '../theme/app_theme.dart';
+import '../widgets/server_url_dialog.dart';
 import 'inbox_tab.dart';
 import 'insights_tab.dart';
 import 'overview_tab.dart';
@@ -20,6 +21,7 @@ class HomeShell extends StatefulWidget {
     required this.queue,
     required this.smsCapture,
     required this.onLogout,
+    this.onToggleTheme,
   });
 
   final AuthUser user;
@@ -27,6 +29,7 @@ class HomeShell extends StatefulWidget {
   final LocalQueueService queue;
   final MethodChannelSmsCaptureService smsCapture;
   final VoidCallback onLogout;
+  final VoidCallback? onToggleTheme;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -54,6 +57,24 @@ class _HomeShellState extends State<HomeShell> {
     );
     if (parsed == null) return;
     await widget.queue.enqueue(parsed, userId: widget.user.id);
+    try {
+      await widget.apiClient.syncPendingQueue(widget.queue);
+      if (mounted) {
+        setState(() => _refreshSignal++);
+      }
+    } catch (_) {
+      // Stays queued offline in SQLite until next sync.
+    }
+  }
+
+  Future<void> _openServerSettings() async {
+    final saved = await showServerUrlDialog(
+      context,
+      apiClient: widget.apiClient,
+    );
+    if (saved && mounted) {
+      setState(() => _refreshSignal++);
+    }
   }
 
   Future<void> _scanSmsAndSync() async {
@@ -68,7 +89,7 @@ class _HomeShellState extends State<HomeShell> {
       );
       final result = await widget.apiClient.syncPendingQueue(widget.queue);
       message =
-          'Scanned $scanned SMS · Synced ${result.syncedDedupeKeys.length} transactions';
+          'Scanned $scanned SMS · Synced ${result.insertedCount} new';
       if (mounted) {
         setState(() => _refreshSignal++);
       }
@@ -142,6 +163,22 @@ class _HomeShellState extends State<HomeShell> {
                 : const Icon(Icons.sync_outlined, size: 18),
             label: const Text('Scan SMS & Sync'),
           ),
+          IconButton(
+            onPressed: _openServerSettings,
+            tooltip: 'Server URL',
+            icon: const Icon(Icons.dns_outlined, size: 20),
+          ),
+          if (widget.onToggleTheme != null)
+            IconButton(
+              onPressed: widget.onToggleTheme,
+              tooltip: 'Toggle theme',
+              icon: Icon(
+                Theme.of(context).brightness == Brightness.dark
+                    ? Icons.light_mode_outlined
+                    : Icons.dark_mode_outlined,
+                size: 20,
+              ),
+            ),
           IconButton(
             onPressed: widget.onLogout,
             tooltip: 'Sign out',

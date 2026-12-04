@@ -36,6 +36,7 @@ class _SmartTrackAppState extends State<SmartTrackApp> {
 
   AuthUser? _currentUser;
   bool _checkingSession = true;
+  ThemeMode _themeMode = ThemeMode.system;
 
   @override
   void initState() {
@@ -44,12 +45,24 @@ class _SmartTrackAppState extends State<SmartTrackApp> {
   }
 
   Future<void> _restoreSession() async {
+    await _apiClient.initServerUrl();
     final hasSession = await _apiClient.hasSession();
     final user = hasSession ? await _apiClient.getStoredUser() : null;
     if (!mounted) return;
     setState(() {
       _currentUser = user;
       _checkingSession = false;
+    });
+  }
+
+  void _toggleTheme() {
+    setState(() {
+      final platformDark =
+          WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+              Brightness.dark;
+      final currentlyDark = _themeMode == ThemeMode.dark ||
+          (_themeMode == ThemeMode.system && platformDark);
+      _themeMode = currentlyDark ? ThemeMode.light : ThemeMode.dark;
     });
   }
 
@@ -68,7 +81,7 @@ class _SmartTrackAppState extends State<SmartTrackApp> {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
+      themeMode: _themeMode,
       home: _checkingSession
           ? const Scaffold(
               body: Center(child: CircularProgressIndicator()),
@@ -76,6 +89,7 @@ class _SmartTrackAppState extends State<SmartTrackApp> {
           : _currentUser == null
               ? AuthScreen(
                   apiClient: _apiClient,
+                  onToggleTheme: _toggleTheme,
                   onAuthenticated: (user) {
                     setState(() => _currentUser = user);
                   },
@@ -85,6 +99,7 @@ class _SmartTrackAppState extends State<SmartTrackApp> {
                   apiClient: _apiClient,
                   queue: _queue,
                   smsCapture: _smsCapture,
+                  onToggleTheme: _toggleTheme,
                   onLogout: () async {
                     await _apiClient.logout();
                     if (!mounted) return;

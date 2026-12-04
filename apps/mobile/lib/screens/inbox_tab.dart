@@ -14,14 +14,15 @@ const List<String> _quickTags = [
 
 const List<String> _categories = [
   'Food & Dining',
-  'Groceries',
   'Transport',
-  'Bills & Utilities',
+  'Utilities',
   'Shopping',
-  'Entertainment',
-  'Health',
+  'Subscriptions',
+  'Healthcare',
   'Transfer',
-  'Other',
+  'Entertainment',
+  'Income',
+  'Uncategorized',
 ];
 
 /// Inbox tab: lists `needs_context` transactions as Inbox Context Cards.

@@ -62,7 +62,8 @@ export interface DailySeriesItem {
 }
 
 export interface ForecastInfo {
-  projectedSpend: number;
+  projectedSpend?: number;
+  projectedTotal?: number;
   currentSpend: number;
   daysElapsed: number;
   daysInMonth: number;

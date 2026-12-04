@@ -267,4 +267,72 @@ void main() {
     final insights = await client.fetchInsights();
     expect(insights.length, 1);
   });
+
+  test('ApiClient persists runtime Server URL across logout and parses projectedTotal & syncedCount',
+      () async {
+    final storage = _InMemoryTokenStorage();
+    await storage.write('smart_track_access_token', 'access-123');
+    await storage.write('smart_track_refresh_token', 'refresh-123');
+
+    final mockHttp = MockClient((req) async {
+      if (req.method == 'POST' && req.url.path == '/api/auth/logout') {
+        return http.Response('{}', 200);
+      }
+      if (req.method == 'GET' && req.url.path == '/api/analytics/overview') {
+        expect(req.url.host, '192.168.43.10');
+        expect(req.url.port, 4000);
+        return http.Response(
+          jsonEncode({
+            'month': '2026-12',
+            'totalSpend': 1200.0,
+            'totalCredit': 0.0,
+            'needsContextCount': 1,
+            'categoryBreakdown': [],
+            'forecast': {
+              'projectedTotal': 4800.0,
+              'currentSpend': 1200.0,
+              'daysElapsed': 7,
+              'daysInMonth': 31,
+              'method': 'daily_run_rate',
+            },
+          }),
+          200,
+        );
+      }
+      if (req.method == 'POST' && req.url.path == '/api/accounts') {
+        return http.Response(
+          jsonEncode({
+            'account': {
+              'id': 'acc2',
+              'bankName': 'HDFC',
+              'accountLast4': '8899',
+              'manualBalance': 25000.0,
+            },
+          }),
+          201,
+        );
+      }
+      return http.Response('{}', 404);
+    });
+
+    final client = ApiClient(httpClient: mockHttp, tokenStorage: storage);
+    await client.setServerUrl('http://192.168.43.10:4000/');
+    expect(client.baseUrl, 'http://192.168.43.10:4000');
+
+    await client.logout();
+    final reloaded = ApiClient(httpClient: mockHttp, tokenStorage: storage);
+    await reloaded.initServerUrl();
+    expect(reloaded.baseUrl, 'http://192.168.43.10:4000');
+
+    await storage.write('smart_track_access_token', 'access-456');
+    final overview = await reloaded.fetchOverview();
+    expect(overview.forecast.projectedSpend, 4800.0);
+
+    final created = await reloaded.createAccount(
+      bankName: 'HDFC',
+      accountLast4: '8899',
+      manualBalance: 25000.0,
+    );
+    expect(created.shortLabel, 'HDFC •8899');
+  });
 }

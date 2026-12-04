@@ -76,6 +76,16 @@ class _OverviewTabState extends State<OverviewTab> {
     }
   }
 
+  Future<void> _showAddAccountDialog() async {
+    final created = await showDialog<AccountItem>(
+      context: context,
+      builder: (_) => _AddAccountDialog(apiClient: widget.apiClient),
+    );
+    if (created != null && mounted) {
+      setState(() => _accounts = [..._accounts, created]);
+    }
+  }
+
   Future<void> _showEditBalanceDialog(AccountItem account) async {
     final updated = await showDialog<AccountItem>(
       context: context,
@@ -153,10 +163,13 @@ class _OverviewTabState extends State<OverviewTab> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              Text(
-                'Tap to edit',
-                style: textTheme.bodySmall?.copyWith(
-                  color: colors.textSecondary,
+              TextButton.icon(
+                onPressed: _showAddAccountDialog,
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('Add'),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                 ),
               ),
             ],
@@ -550,6 +563,124 @@ class _EditBalanceDialogState extends State<_EditBalanceDialog> {
         ElevatedButton(
           onPressed: _saving ? null : _save,
           child: Text(_saving ? 'Saving...' : 'Save'),
+        ),
+      ],
+    );
+  }
+}
+
+class _AddAccountDialog extends StatefulWidget {
+  const _AddAccountDialog({required this.apiClient});
+
+  final ApiClient apiClient;
+
+  @override
+  State<_AddAccountDialog> createState() => _AddAccountDialogState();
+}
+
+class _AddAccountDialogState extends State<_AddAccountDialog> {
+  final _bankController = TextEditingController();
+  final _last4Controller = TextEditingController();
+  final _balanceController = TextEditingController(text: '0');
+  String? _error;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _bankController.dispose();
+    _last4Controller.dispose();
+    _balanceController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _create() async {
+    final bank = _bankController.text.trim();
+    final last4 = _last4Controller.text.trim();
+    final balance = double.tryParse(_balanceController.text.trim()) ?? 0.0;
+    if (bank.isEmpty || last4.isEmpty) {
+      setState(() => _error = 'Enter bank name and account last digits');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final created = await widget.apiClient.createAccount(
+        bankName: bank,
+        accountLast4: last4,
+        manualBalance: balance,
+      );
+      if (mounted) Navigator.of(context).pop(created);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'Failed to add account';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add Bank Account'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _bankController,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(
+                labelText: 'Bank Name',
+                hintText: 'IOB',
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _last4Controller,
+              decoration: const InputDecoration(
+                labelText: 'Account Last Digits',
+                hintText: 'XX52',
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _balanceController,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Current Balance (INR)',
+                prefixText: '₹ ',
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                _error!,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: context.appColors.semanticDebit,
+                    ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _saving ? null : _create,
+          child: Text(_saving ? 'Adding...' : 'Add'),
         ),
       ],
     );

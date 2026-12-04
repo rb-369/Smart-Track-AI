@@ -88,22 +88,68 @@ class SyncResult {
 /// HTTP client for Smart-Track-AI Node.js API (`/api/auth/*`, `/api/transactions/sync`).
 class ApiClient {
   ApiClient({
-    this.baseUrl = const String.fromEnvironment(
+    String baseUrl = const String.fromEnvironment(
       'API_BASE_URL',
       defaultValue: 'http://10.0.2.2:4000',
     ),
     http.Client? httpClient,
     TokenStorage? tokenStorage,
-  })  : _http = httpClient ?? http.Client(),
+  })  : _baseUrl = _normalizeBaseUrl(baseUrl),
+        _http = httpClient ?? http.Client(),
         _storage = tokenStorage ?? SecureTokenStorage();
 
-  final String baseUrl;
+  String _baseUrl;
+  String get baseUrl => _baseUrl;
   final http.Client _http;
   final TokenStorage _storage;
 
   static const _accessTokenKey = 'smart_track_access_token';
   static const _refreshTokenKey = 'smart_track_refresh_token';
   static const _userKey = 'smart_track_user';
+  static const _serverUrlKey = 'smart_track_server_url';
+
+  static String _normalizeBaseUrl(String raw) {
+    return raw.trim().replaceAll(RegExp(r'/+$'), '');
+  }
+
+  /// Loads persisted runtime Server URL (if configured by the user).
+  Future<void> initServerUrl() async {
+    final saved = await _storage.read(_serverUrlKey);
+    if (saved != null && saved.trim().isNotEmpty) {
+      _baseUrl = _normalizeBaseUrl(saved);
+    }
+  }
+
+  /// Validates, persists, and applies a new runtime Server URL.
+  Future<void> setServerUrl(String url) async {
+    final normalized = _normalizeBaseUrl(url);
+    final uri = Uri.tryParse(normalized);
+    if (uri == null ||
+        !uri.hasScheme ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.host.isEmpty) {
+      throw const ApiException(
+        'Enter a valid URL starting with http:// or https://',
+      );
+    }
+    _baseUrl = normalized;
+    await _storage.write(_serverUrlKey, normalized);
+  }
+
+  /// Pings `GET /health` on [candidateUrl] (or current [baseUrl]) to verify reachability.
+  Future<bool> checkHealth([String? candidateUrl]) async {
+    final target = candidateUrl != null
+        ? _normalizeBaseUrl(candidateUrl)
+        : _baseUrl;
+    try {
+      final res = await _http
+          .get(Uri.parse('$target/health'))
+          .timeout(const Duration(seconds: 5));
+      return res.statusCode >= 200 && res.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
+  }
 
   Uri _uri(String path) => Uri.parse('$baseUrl$path');
 
@@ -218,7 +264,11 @@ class ApiClient {
         // Always clear local session even if server is unreachable.
       }
     }
+    final savedServerUrl = await _storage.read(_serverUrlKey);
     await _storage.deleteAll();
+    if (savedServerUrl != null && savedServerUrl.isNotEmpty) {
+      await _storage.write(_serverUrlKey, savedServerUrl);
+    }
   }
 
   /// Syncs [transactions] to `POST /api/transactions/sync` idempotently.
@@ -252,12 +302,20 @@ class ApiClient {
     }
 
     final syncedRaw = body['syncedDedupeKeys'] as List<dynamic>?;
+    final txList = body['transactions'] as List<dynamic>?;
     final syncedKeys = syncedRaw != null
         ? syncedRaw.map((e) => e.toString()).toList()
-        : payload.map((e) => e['dedupeKey'] as String).toList();
+        : txList != null
+            ? txList
+                .whereType<Map<String, dynamic>>()
+                .map((e) => (e['dedupeKey'] ?? '').toString())
+                .where((e) => e.isNotEmpty)
+                .toList()
+            : payload.map((e) => e['dedupeKey'] as String).toList();
 
-    final insertedCount =
-        (body['insertedCount'] as num?)?.toInt() ?? syncedKeys.length;
+    final insertedCount = (body['syncedCount'] as num?)?.toInt() ??
+        (body['insertedCount'] as num?)?.toInt() ??
+        syncedKeys.length;
 
     return SyncResult(
       syncedDedupeKeys: syncedKeys,
@@ -359,6 +417,29 @@ class ApiClient {
         .whereType<Map<String, dynamic>>()
         .map(AccountItem.fromJson)
         .toList();
+  }
+
+  /// Creates a bank account via `POST /api/accounts`.
+  Future<AccountItem> createAccount({
+    required String bankName,
+    required String accountLast4,
+    double manualBalance = 0,
+  }) async {
+    final body = await _authorizedJson(
+      'POST',
+      '/api/accounts',
+      payload: {
+        'bankName': bankName.trim(),
+        'accountLast4': accountLast4.trim(),
+        'manualBalance': manualBalance,
+      },
+      fallbackError: 'Failed to create account',
+    );
+    final accJson = body['account'];
+    if (accJson is! Map<String, dynamic>) {
+      throw const ApiException('Malformed account response');
+    }
+    return AccountItem.fromJson(accJson);
   }
 
   /// Updates manual balance for an account via `PATCH /api/accounts/:id/balance`.
