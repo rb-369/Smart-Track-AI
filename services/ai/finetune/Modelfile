@@ -1,8 +1,8 @@
 # Smart-Track-AI Personal Finance Assistant (Ollama Modelfile)
-# Default base model for immediate local use:
-FROM qwen2.5:3b
+# Default base model for immediate local use (compact 1.5B CPU-friendly):
+FROM qwen2.5:1.5b
 
-# To use your QLoRA fine-tuned GGUF instead, comment out `FROM qwen2.5:3b` above
+# To use your QLoRA fine-tuned GGUF instead, comment out `FROM qwen2.5:1.5b` above
 # and uncomment the line below pointing to your quantized GGUF artifact:
 # FROM ./outputs/smart-track-qwen-q4_k_m.gguf
 
