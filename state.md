@@ -131,8 +131,31 @@
     - Insights tab displays anomalies, recurring subscriptions, and RAG Q&A chat.
   - **Status:** Done
 
+- [x] **T-12: Separate Provider Env Vars & Default-Local LLM Routing**
+  - **Type:** Backend (Vertical Slice)
+  - **Blocked by:** T-04
+  - **Read before starting:** `specs/agent-and-tools.md`
+  - **Acceptance Criteria:**
+    - `LLM_PROVIDER` defaults to `"local"` (routed to Ollama) and supports `local`, `ollama`, `gemini`, `nvidia`, `openrouter`, `openai`.
+    - Separate env vars exist in `services/ai/app/config.py` and `.env.example` for `LOCAL_LLM_*`, `GEMINI_*`, `NVIDIA_*`, `OPENROUTER_*`, and `OPENAI_*`.
+    - `LLMAdapter` resolves the active provider's key, model, and base URL cleanly without cross-provider collisions.
+    - Updated pytest suite passes.
+  - **Status:** Done
+
+- [x] **T-13: Qwen Personal Finance Fine-Tuning Pipeline & Ollama Modelfile**
+  - **Type:** AI / ML
+  - **Blocked by:** T-12
+  - **Read before starting:** `specs/agent-and-tools.md`
+  - **Acceptance Criteria:**
+    - `services/ai/finetune/build_dataset.py` generates valid ChatML JSONL train/val datasets for Indian UPI categorization, grounded Q&A, and anomaly/subscription explanations (with optional PII-scrubbed MongoDB export).
+    - `services/ai/finetune/train_qwen_lora.py` implements QLoRA (`peft` + `trl` + 4-bit) fine-tuning for Qwen2.5 Instruct.
+    - `services/ai/finetune/Modelfile` and `README.md` configure `smart-track-qwen` for local Ollama.
+    - Unit tests in `services/ai/tests/test_finetune.py` pass.
+  - **Status:** Done
+
 ---
 
 ## Session Handoff Log
 - *2026-12-04*: Initialized `specs/` and `state.md` vertical-slice implementation ledger.
 - *2026-12-04*: Completed all 11 vertical-slice tickets (T-01 through T-11) across `services/api`, `services/ai`, `apps/web`, and `apps/mobile`.
+- *2026-12-04*: Completed T-12 (separate provider env vars, default `LLM_PROVIDER=local`) and T-13 (Qwen personal finance fine-tuning pipeline + Ollama `Modelfile`).

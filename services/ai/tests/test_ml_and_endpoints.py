@@ -137,7 +137,7 @@ async def test_categorizer_stage3_llm_fallback_and_graceful_no_key(tmp_path: Pat
     mock_llm.generate = AsyncMock(
         return_value=json.dumps({"category": "Entertainment", "confidence": 0.88})
     )
-    settings_with_key = Settings(LLM_PROVIDER="gemini", LLM_API_KEY="test-key")
+    settings_with_key = Settings(LLM_PROVIDER="gemini", GEMINI_API_KEY="test-key")
     categorizer = HybridCategorizer(
         models_dir=tmp_path,
         llm_adapter=mock_llm,
@@ -156,8 +156,31 @@ async def test_categorizer_stage3_llm_fallback_and_graceful_no_key(tmp_path: Pat
     assert result["categoryConfidence"] == 0.88
     mock_llm.generate.assert_awaited_once()
 
-    # Graceful fallback to Uncategorized when LLM_API_KEY is empty
-    settings_no_key = Settings(LLM_PROVIDER="gemini", LLM_API_KEY="")
+    # Local provider works without an API key
+    mock_local_llm = MagicMock()
+    mock_local_llm.generate = AsyncMock(
+        return_value=json.dumps({"category": "Shopping", "confidence": 0.79})
+    )
+    settings_local = Settings(LLM_PROVIDER="local")
+    categorizer_local = HybridCategorizer(
+        models_dir=tmp_path,
+        llm_adapter=mock_local_llm,
+        settings=settings_local,
+    )
+    local_res = await categorizer_local.categorize(
+        user_id="cold-user",
+        merchant_raw="LOCALBOOK99@upi",
+        merchant_normalized="Local Bookstore",
+        amount=450.0,
+        direction="debit",
+    )
+    assert local_res["category"] == "Shopping"
+    assert local_res["categorySource"] == "llm"
+    assert local_res["categoryConfidence"] == 0.79
+    mock_local_llm.generate.assert_awaited_once()
+
+    # Graceful fallback to Uncategorized when external provider API key is empty
+    settings_no_key = Settings(LLM_PROVIDER="gemini", GEMINI_API_KEY="")
     categorizer_no_key = HybridCategorizer(
         models_dir=tmp_path,
         settings=settings_no_key,

@@ -1,12 +1,20 @@
 # AI/ML, Qdrant RAG & LLM Specification — Smart-Track-AI
 
 ## 1. Configurable LLM Adapter (`services/ai/llm/`)
-- Controlled via environment variables:
-  - `LLM_PROVIDER`: `gemini` | `nvidia` | `openrouter` | `ollama` | `openai`
-  - `LLM_MODEL`: provider-specific model name
-  - `LLM_API_KEY` / `LLM_BASE_URL`
+- Controlled via provider-specific environment variables (defaulting to `LLM_PROVIDER=local`, which targets local Ollama):
+  - `LLM_PROVIDER`: `local` (default, alias for `ollama`) | `ollama` | `gemini` | `nvidia` | `openrouter` | `openai`
+  - **Local (Ollama):** `LOCAL_LLM_MODEL` (default `smart-track-qwen`), `LOCAL_LLM_BASE_URL` (default `http://localhost:11434`)
+  - **Gemini:** `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-2.5-flash`), `GEMINI_BASE_URL`
+  - **NVIDIA NIM:** `NVIDIA_API_KEY`, `NVIDIA_MODEL` (default `meta/llama-3.1-70b-instruct`), `NVIDIA_BASE_URL`
+  - **OpenRouter:** `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` (default `qwen/qwen-2.5-72b-instruct`), `OPENROUTER_BASE_URL`
+  - **OpenAI:** `OPENAI_API_KEY`, `OPENAI_MODEL` (default `gpt-4o-mini`), `OPENAI_BASE_URL`
 - Unified async interface: `generate(system_prompt: str, user_prompt: str, json_mode: bool = False) -> str`.
 - **PII Scrubber:** Runs before every external provider call (skipped only when `LLM_PROVIDER=ollama` if desired, though scrubbing by default is safer). Masks `a/c XXXXX52`, phone numbers, and ref IDs.
+
+## 1.1 Qwen Personal Finance Fine-Tuning (`services/ai/finetune/`)
+- `build_dataset.py` builds ChatML JSONL train/val splits from curated Indian UPI/SMS personal-finance scenarios plus optional PII-scrubbed user history from MongoDB.
+- `train_qwen_lora.py` runs 4-bit QLoRA (`peft` + `trl`) on `Qwen/Qwen2.5-3B-Instruct` (or `7B`) and outputs GGUF/adapter artifacts.
+- `Modelfile` packages the fine-tuned Qwen model (or `qwen2.5:3b` base) into Ollama as `smart-track-qwen`.
 
 ## 2. Embeddings & Qdrant RAG (`services/ai/rag/`)
 - **Embedding Model:** Local `sentence-transformers/all-MiniLM-L6-v2` (runs in Python, zero external data leakage).

@@ -242,8 +242,8 @@ class HybridCategorizer:
         direction: str,
     ) -> tuple[str, float]:
         """Stage 3: Zero-shot LLM classification with graceful fallback."""
-        provider = (self.settings.LLM_PROVIDER or "").lower()
-        if provider != "ollama" and not self.settings.LLM_API_KEY:
+        provider, _, api_key, _ = self.settings.get_llm_credentials()
+        if provider != "ollama" and not api_key:
             return "Uncategorized", 0.0
 
         system_prompt = (

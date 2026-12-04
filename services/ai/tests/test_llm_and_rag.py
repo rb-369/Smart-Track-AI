@@ -94,8 +94,8 @@ async def test_llm_adapter_gemini_scrubs_pii_and_routes(
     )
     cfg = Settings(
         LLM_PROVIDER="gemini",
-        LLM_MODEL="gemini-2.0-flash",
-        LLM_API_KEY="gem-secret",
+        GEMINI_MODEL="gemini-2.5-flash",
+        GEMINI_API_KEY="gem-secret",
     )
     adapter = LLMAdapter(settings=cfg)
 
@@ -110,7 +110,7 @@ async def test_llm_adapter_gemini_scrubs_pii_and_routes(
     call = calls[0]
     assert (
         call["url"]
-        == "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
+        == "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
     )
     assert call["params"] == {"key": "gem-secret"}
     assert call["json"]["generationConfig"] == {"responseMimeType": "application/json"}
@@ -126,16 +126,37 @@ async def test_llm_adapter_gemini_scrubs_pii_and_routes(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("provider", "expected_base"),
+    ("provider", "key_field", "model_field", "expected_model", "expected_base"),
     [
-        ("openai", "https://api.openai.com/v1"),
-        ("openrouter", "https://openrouter.ai/api/v1"),
-        ("nvidia", "https://integrate.api.nvidia.com/v1"),
+        (
+            "openai",
+            "OPENAI_API_KEY",
+            "OPENAI_MODEL",
+            "gpt-4o-mini",
+            "https://api.openai.com/v1",
+        ),
+        (
+            "openrouter",
+            "OPENROUTER_API_KEY",
+            "OPENROUTER_MODEL",
+            "qwen/qwen-2.5-72b-instruct",
+            "https://openrouter.ai/api/v1",
+        ),
+        (
+            "nvidia",
+            "NVIDIA_API_KEY",
+            "NVIDIA_MODEL",
+            "meta/llama-3.1-70b-instruct",
+            "https://integrate.api.nvidia.com/v1",
+        ),
     ],
 )
 async def test_llm_adapter_openai_compatible_providers(
     monkeypatch: pytest.MonkeyPatch,
     provider: str,
+    key_field: str,
+    model_field: str,
+    expected_model: str,
     expected_base: str,
 ) -> None:
     calls = _mock_httpx_client(
@@ -144,9 +165,9 @@ async def test_llm_adapter_openai_compatible_providers(
     )
     cfg = Settings(
         LLM_PROVIDER=provider,  # type: ignore[arg-type]
-        LLM_MODEL="test-model",
-        LLM_API_KEY="compat-key",
+        **{key_field: "compat-key"},
     )
+    assert cfg.get_llm_credentials() == (provider, expected_model, "compat-key", expected_base)
     adapter = LLMAdapter(settings=cfg)
 
     result = await adapter.generate(
@@ -160,6 +181,7 @@ async def test_llm_adapter_openai_compatible_providers(
     call = calls[0]
     assert call["url"] == f"{expected_base}/chat/completions"
     assert call["headers"]["Authorization"] == "Bearer compat-key"
+    assert call["json"]["model"] == expected_model
     assert call["json"]["response_format"] == {"type": "json_object"}
     sent_payload_str = json.dumps(call["json"])
     assert "1234567890" not in sent_payload_str
@@ -176,8 +198,8 @@ async def test_llm_adapter_ollama_routing_and_custom_base_url(
     )
     cfg = Settings(
         LLM_PROVIDER="ollama",
-        LLM_MODEL="llama3.2",
-        LLM_BASE_URL="http://127.0.0.1:11434/",
+        LOCAL_LLM_MODEL="llama3.2",
+        LOCAL_LLM_BASE_URL="http://127.0.0.1:11434/",
     )
     adapter = LLMAdapter(settings=cfg)
 
@@ -191,9 +213,41 @@ async def test_llm_adapter_ollama_routing_and_custom_base_url(
     assert len(calls) == 1
     call = calls[0]
     assert call["url"] == "http://127.0.0.1:11434/api/chat"
+    assert call["json"]["model"] == "llama3.2"
     assert call["json"]["stream"] is False
     assert call["json"]["format"] == "json"
     assert "865xxxxx!ptyes" not in call["json"]["messages"][1]["content"]
+
+
+@pytest.mark.asyncio
+async def test_llm_adapter_default_local_routing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = _mock_httpx_client(
+        monkeypatch,
+        {"message": {"content": "ok-local"}},
+    )
+    cfg = Settings(_env_file=None)
+    assert cfg.LLM_PROVIDER == "local"
+    assert cfg.get_llm_credentials() == (
+        "ollama",
+        "smart-track-qwen",
+        "",
+        "http://localhost:11434",
+    )
+
+    adapter = LLMAdapter(settings=cfg)
+    result = await adapter.generate(
+        system_prompt="System",
+        user_prompt="Paid Rs. 250 at cafe",
+        json_mode=False,
+    )
+
+    assert result == "ok-local"
+    assert len(calls) == 1
+    call = calls[0]
+    assert call["url"] == "http://localhost:11434/api/chat"
+    assert call["json"]["model"] == "smart-track-qwen"
 
 
 # ---------------------------------------------------------------------------
