@@ -21,7 +21,7 @@ class LLMAdapter:
         self,
         settings: Settings | None = None,
         scrub_ollama: bool = True,
-        timeout: float = 30.0,
+        timeout: float = 120.0,
     ) -> None:
         self.settings = settings or get_settings()
         self.scrub_ollama = scrub_ollama

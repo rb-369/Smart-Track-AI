@@ -1,8 +1,11 @@
 import json
+import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
+
+logger = logging.getLogger(__name__)
 
 from app.llm.adapter import LLMAdapter
 from app.ml.analytics import (
@@ -205,7 +208,8 @@ async def ask_insights(
             user_prompt=user_prompt,
             json_mode=False,
         )
-    except Exception:
+    except Exception as exc:
+        logger.warning("LLM generation failed in /internal/insights/ask: %r", exc)
         answer = (
             "Unable to generate an AI narrative right now. "
             f"Summary aggregates: {json.dumps(payload.aggregates, default=str)}"
