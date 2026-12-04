@@ -88,7 +88,10 @@ class SyncResult {
 /// HTTP client for Smart-Track-AI Node.js API (`/api/auth/*`, `/api/transactions/sync`).
 class ApiClient {
   ApiClient({
-    this.baseUrl = 'http://10.0.2.2:4000',
+    this.baseUrl = const String.fromEnvironment(
+      'API_BASE_URL',
+      defaultValue: 'http://10.0.2.2:4000',
+    ),
     http.Client? httpClient,
     TokenStorage? tokenStorage,
   })  : _http = httpClient ?? http.Client(),
