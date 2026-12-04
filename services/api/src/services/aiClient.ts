@@ -53,7 +53,7 @@ export const aiClient = {
    */
   async categorize(input: CategorizeInput): Promise<CategorizeResult> {
     try {
-      const data = await postToAi<Partial<CategorizeResult>>("/categorize", input);
+      const data = await postToAi<Partial<CategorizeResult>>("/internal/categorize", input);
       if (
         typeof data.category === "string" &&
         data.category.trim().length > 0 &&
@@ -81,7 +81,7 @@ export const aiClient = {
    */
   async upsertRag(userId: string, transaction: Record<string, unknown>): Promise<void> {
     try {
-      await postToAi("/rag/upsert", { userId, transaction });
+      await postToAi("/internal/rag/upsert", { userId, transaction });
     } catch (err) {
       console.warn("[aiClient.upsertRag] Failed to upsert RAG vector:", err);
     }
@@ -96,7 +96,7 @@ export const aiClient = {
     labeledTransactions: Record<string, unknown>[]
   ): Promise<void> {
     try {
-      await postToAi("/ml/retrain", { userId, labeledTransactions });
+      await postToAi("/internal/ml/retrain", { userId, labeledTransactions });
     } catch (err) {
       console.warn("[aiClient.retrainMl] Failed to trigger ML retrain:", err);
     }
@@ -110,7 +110,7 @@ export const aiClient = {
     transactions: Record<string, unknown>[]
   ): Promise<Record<string, unknown> | null> {
     try {
-      return await postToAi<Record<string, unknown>>("/analytics/run", {
+      return await postToAi<Record<string, unknown>>("/internal/analytics/run", {
         userId,
         transactions,
       });
@@ -130,7 +130,7 @@ export const aiClient = {
     transactions: Record<string, unknown>[]
   ): Promise<Record<string, unknown> | null> {
     try {
-      return await postToAi<Record<string, unknown>>("/insights/ask", {
+      return await postToAi<Record<string, unknown>>("/internal/insights/ask", {
         userId,
         question,
         aggregates,

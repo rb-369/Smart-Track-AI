@@ -9,7 +9,7 @@ const envSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(1).default("dev-access-secret-change-in-prod"),
   JWT_REFRESH_SECRET: z.string().min(1).default("dev-refresh-secret-change-in-prod"),
   INTERNAL_API_SECRET: z.string().min(1).default("dev-internal-secret-change-in-prod"),
-  AI_SERVICE_URL: z.string().url().default("http://localhost:8000"),
+  AI_SERVICE_URL: z.string().url().default("http://127.0.0.1:8000"),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;
