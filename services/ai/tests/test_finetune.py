@@ -167,7 +167,7 @@ def test_modelfile_and_readme_exist_with_expected_directives() -> None:
     assert readme_path.exists()
 
     modelfile_text = modelfile_path.read_text(encoding="utf-8")
-    assert "FROM qwen2.5:3b" in modelfile_text
+    assert "FROM qwen2.5:1.5b" in modelfile_text
     assert "PARAMETER temperature 0.2" in modelfile_text
     assert "PARAMETER num_ctx 4096" in modelfile_text
     assert "SYSTEM" in modelfile_text
