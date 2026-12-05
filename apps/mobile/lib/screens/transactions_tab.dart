@@ -7,6 +7,24 @@ import '../widgets/transaction_row.dart';
 
 enum TransactionFilter { all, needsContext, completed }
 
+enum TransactionGroupMode { month, week, flat }
+
+class _TxGroup {
+  const _TxGroup({
+    required this.key,
+    required this.label,
+    required this.items,
+    required this.totalSpend,
+    required this.totalCredit,
+  });
+
+  final String key;
+  final String label;
+  final List<TransactionItem> items;
+  final double totalSpend;
+  final double totalCredit;
+}
+
 const List<String> _txCategories = [
   'Food & Dining',
   'Transport',
@@ -41,6 +59,8 @@ class TransactionsTab extends StatefulWidget {
 class _TransactionsTabState extends State<TransactionsTab> {
   final TextEditingController _searchController = TextEditingController();
   TransactionFilter _filter = TransactionFilter.all;
+  TransactionGroupMode _groupMode = TransactionGroupMode.month;
+  final Set<String> _collapsedGroups = <String>{};
   List<TransactionItem> _transactions = const [];
   List<AccountItem> _accounts = const [];
   Map<String, String> _accountLabels = const {};
@@ -126,6 +146,108 @@ class _TransactionsTabState extends State<TransactionsTab> {
     _loadData();
   }
 
+  void _selectGroupMode(TransactionGroupMode mode) {
+    if (_groupMode == mode) return;
+    setState(() {
+      _groupMode = mode;
+      _collapsedGroups.clear();
+    });
+  }
+
+  List<_TxGroup> _buildGroups() {
+    if (_groupMode == TransactionGroupMode.flat) {
+      double spend = 0;
+      double credit = 0;
+      for (final tx in _transactions) {
+        if (tx.direction == 'credit') {
+          credit += tx.amount;
+        } else {
+          spend += tx.amount;
+        }
+      }
+      return [
+        _TxGroup(
+          key: 'all',
+          label: 'All Transactions',
+          items: _transactions,
+          totalSpend: spend,
+          totalCredit: credit,
+        ),
+      ];
+    }
+
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    const fullMonths = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+
+    final Map<String, List<TransactionItem>> buckets = {};
+    final Map<String, String> labels = {};
+    for (final tx in _transactions) {
+      final dt = tx.occurredAt.toLocal();
+      late final String key;
+      late final String label;
+      if (_groupMode == TransactionGroupMode.month) {
+        final mm = dt.month.toString().padLeft(2, '0');
+        key = '${dt.year}-$mm';
+        label = '${fullMonths[dt.month - 1]} ${dt.year}';
+      } else {
+        final weekdayOffset = dt.weekday - 1; // Monday = 0
+        final start = DateTime(dt.year, dt.month, dt.day)
+            .subtract(Duration(days: weekdayOffset));
+        final end = start.add(const Duration(days: 6));
+        key = '${start.year}-${start.month}-${start.day}';
+        label =
+            '${months[start.month - 1]} ${start.day} – ${months[end.month - 1]} ${end.day}';
+      }
+      buckets.putIfAbsent(key, () => []).add(tx);
+      labels[key] = label;
+    }
+
+    return buckets.entries.map((entry) {
+      double spend = 0;
+      double credit = 0;
+      for (final tx in entry.value) {
+        if (tx.direction == 'credit') {
+          credit += tx.amount;
+        } else {
+          spend += tx.amount;
+        }
+      }
+      return _TxGroup(
+        key: entry.key,
+        label: labels[entry.key]!,
+        items: entry.value,
+        totalSpend: spend,
+        totalCredit: credit,
+      );
+    }).toList();
+  }
+
   Future<void> _openAddTransactionDialog() async {
     final created = await showDialog<TransactionItem>(
       context: context,
@@ -158,93 +280,106 @@ class _TransactionsTabState extends State<TransactionsTab> {
     final colors = context.appColors;
     final textTheme = Theme.of(context).textTheme;
 
-    return Column(
+    return Stack(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.md,
-            AppSpacing.lg,
-            AppSpacing.xs,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _searchController,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _loadData(),
-                  decoration: InputDecoration(
-                    hintText: 'Search merchant, note, category...',
-                    prefixIcon: const Icon(Icons.search, size: 18),
-                    suffixIcon: _searchController.text.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.close, size: 16),
-                            onPressed: () {
-                              _searchController.clear();
-                              _loadData();
-                            },
-                          )
-                        : null,
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                  ),
-                ),
+        Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.md,
+                AppSpacing.lg,
+                AppSpacing.xs,
               ),
-              const SizedBox(width: AppSpacing.sm),
-              FilledButton.icon(
-                onPressed: _openAddTransactionDialog,
-                icon: const Icon(Icons.add, size: 16),
-                label: const Text('Add'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: colors.accentPrimary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
+              child: TextField(
+                controller: _searchController,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _loadData(),
+                decoration: InputDecoration(
+                  hintText: 'Search merchant, note, category...',
+                  prefixIcon: const Icon(Icons.search, size: 18),
+                  suffixIcon: _searchController.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.close, size: 16),
+                          onPressed: () {
+                            _searchController.clear();
+                            _loadData();
+                          },
+                        )
+                      : null,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 10,
                   ),
                 ),
               ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.xs,
-            AppSpacing.lg,
-            AppSpacing.sm,
-          ),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _FilterChipButton(
-                  label: 'All',
-                  selected: _filter == TransactionFilter.all,
-                  onTap: () => _selectFilter(TransactionFilter.all),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                _FilterChipButton(
-                  label: 'Needs Context',
-                  selected: _filter == TransactionFilter.needsContext,
-                  onTap: () => _selectFilter(TransactionFilter.needsContext),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                _FilterChipButton(
-                  label: 'Completed',
-                  selected: _filter == TransactionFilter.completed,
-                  onTap: () => _selectFilter(TransactionFilter.completed),
-                ),
-              ],
             ),
-          ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.xs,
+                AppSpacing.lg,
+                AppSpacing.xs,
+              ),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _FilterChipButton(
+                      label: 'All',
+                      selected: _filter == TransactionFilter.all,
+                      onTap: () => _selectFilter(TransactionFilter.all),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    _FilterChipButton(
+                      label: 'Needs Context',
+                      selected: _filter == TransactionFilter.needsContext,
+                      onTap: () => _selectFilter(TransactionFilter.needsContext),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    _FilterChipButton(
+                      label: 'Completed',
+                      selected: _filter == TransactionFilter.completed,
+                      onTap: () => _selectFilter(TransactionFilter.completed),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    _FilterChipButton(
+                      label: 'Month',
+                      selected: _groupMode == TransactionGroupMode.month,
+                      onTap: () => _selectGroupMode(TransactionGroupMode.month),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    _FilterChipButton(
+                      label: 'Week',
+                      selected: _groupMode == TransactionGroupMode.week,
+                      onTap: () => _selectGroupMode(TransactionGroupMode.week),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    _FilterChipButton(
+                      label: 'Flat',
+                      selected: _groupMode == TransactionGroupMode.flat,
+                      onTap: () => _selectGroupMode(TransactionGroupMode.flat),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: _buildBody(colors, textTheme),
+            ),
+          ],
         ),
-        Expanded(
-          child: _buildBody(colors, textTheme),
+        Positioned(
+          right: AppSpacing.lg,
+          bottom: AppSpacing.lg,
+          child: FloatingActionButton.extended(
+            onPressed: _openAddTransactionDialog,
+            backgroundColor: colors.accentPrimary,
+            foregroundColor: Colors.white,
+            icon: const Icon(Icons.add),
+            label: const Text('Add'),
+          ),
         ),
       ],
     );
@@ -303,25 +438,100 @@ class _TransactionsTabState extends State<TransactionsTab> {
       );
     }
 
+    final groups = _buildGroups();
+
     return RefreshIndicator(
       onRefresh: _loadData,
       child: ListView.builder(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        itemCount: 1,
-        itemBuilder: (context, _) {
-          return Card(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.sm,
+          AppSpacing.lg,
+          88,
+        ),
+        itemCount: groups.length,
+        itemBuilder: (context, groupIdx) {
+          final group = groups[groupIdx];
+          final collapsed = _collapsedGroups.contains(group.key);
+          return Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (var i = 0; i < _transactions.length; i++) ...[
-                  if (i > 0) const Divider(),
-                  TransactionRow(
-                    transaction: _transactions[i],
-                    accountLabel: _transactions[i].accountId != null
-                        ? _accountLabels[_transactions[i].accountId!]
-                        : null,
-                    onTap: () => _openDetailSheet(_transactions[i]),
+                if (_groupMode != TransactionGroupMode.flat)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () {
+                      setState(() {
+                        if (collapsed) {
+                          _collapsedGroups.remove(group.key);
+                        } else {
+                          _collapsedGroups.add(group.key);
+                        }
+                      });
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.xs,
+                        vertical: AppSpacing.xs,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            collapsed
+                                ? Icons.chevron_right
+                                : Icons.expand_more,
+                            size: 18,
+                            color: colors.textSecondary,
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              '${group.label} (${group.items.length})',
+                              style: textTheme.labelLarge?.copyWith(
+                                color: colors.textPrimary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (group.totalCredit > 0) ...[
+                            Text(
+                              '+${formatInr(group.totalCredit)}',
+                              style: textTheme.labelSmall?.copyWith(
+                                color: colors.semanticCredit,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                          ],
+                          Text(
+                            '-${formatInr(group.totalSpend)}',
+                            style: textTheme.labelSmall?.copyWith(
+                              color: colors.semanticDebit,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ],
+                if (!collapsed)
+                  Card(
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < group.items.length; i++) ...[
+                          if (i > 0) const Divider(),
+                          TransactionRow(
+                            transaction: group.items[i],
+                            accountLabel: group.items[i].accountId != null
+                                ? _accountLabels[group.items[i].accountId!]
+                                : null,
+                            onTap: () => _openDetailSheet(group.items[i]),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
               ],
             ),
           );

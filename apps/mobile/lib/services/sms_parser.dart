@@ -109,13 +109,16 @@ abstract final class BankSmsParser {
   static final RegExp _rejectOtpOrPromo = RegExp(
     r'\b(otp|one[\s-]?time\s+password|verification\s+code|passcode|login\s+code|'
     r'pre-?approved|loan\s+offer|cashback\s+offer|apply\s+now|click\s+here|'
-    r'congratulations|emi\s+available|declined|unsuccessful|insufficient\s+balance)\b',
+    r'congratulations|emi\s+available|declined|unsuccessful|insufficient\s+balance|'
+    r'order\s+delivered|out\s+for\s+delivery|arriving\s+today|track\s+your\s+order)\b',
     caseSensitive: false,
   );
 
   static final RegExp _debitPrimaryPattern = RegExp(
     r'\b(debited\s+(?:from|for|by)|is\s+debited|acct?\s+[\w*X]+\s+debited|'
-    r'a/c\s+[\w*X]+\s+debited|amt\s+sent|spent|paid\s+to|withdrawn|sent\s+(?:rs\.?|inr|₹))\b',
+    r'a/c\s+[\w*X]+\s+debited|amt\s+sent|spent|paid\s+to|withdrawn|'
+    r'sent\s+(?:rs\.?|inr|₹)|payment\s+of\s+(?:rs\.?|inr|₹)|'
+    r'txn\s+of\s+(?:rs\.?|inr|₹)\s*[\d,]+(?:\.\d{1,2})?\s+(?:done|made|at|to))\b',
     caseSensitive: false,
   );
 
@@ -123,7 +126,7 @@ abstract final class BankSmsParser {
     r'\b(credited\s+(?:to|with|by|for)|is\s+credited|has\s+been\s+credited|'
     r'acct?\s+[\w*X]+\s+credited|a/c\s+[\w*X]+\s+credited|'
     r'(?:amt|amount|money)\s+received|received\s+(?:rs\.?|inr|₹)|'
-    r'deposited\s+(?:in|to)|cr\.?\s+to)\b',
+    r'deposited\s+(?:in|to)|cr\.?\s+to|neft\s+cr|imps\s+cr)\b',
     caseSensitive: false,
   );
 
@@ -295,6 +298,14 @@ abstract final class BankSmsParser {
       'IDFC': ['IDFC'],
       'Yes Bank': ['YES BANK', 'YESBNK'],
       'IndusInd': ['INDUSIND'],
+      'Canara': ['CANARA', 'CANBNK'],
+      'Union Bank': ['UNION BANK', 'UBOI'],
+      'Federal Bank': ['FEDERAL', 'FEDBNK'],
+      'Indian Bank': ['INDIAN BANK', 'INDBNK'],
+      'Bank of India': ['BANK OF INDIA', 'BOI'],
+      'IDBI': ['IDBI'],
+      'RBL': ['RBL'],
+      'AU Bank': ['AU BANK', 'AUBANK'],
     };
 
     for (final entry in banks.entries) {
@@ -307,7 +318,17 @@ abstract final class BankSmsParser {
 
     if (sender != null && sender.trim().isNotEmpty) {
       final cleaned = sender.replaceFirst(RegExp(r'^[A-Za-z]{2}-'), '').trim();
-      if (cleaned.isNotEmpty) return cleaned;
+      final looksLikeBankSender = RegExp(
+        r'(?:BK|BNK|BANK|PAY)$',
+        caseSensitive: false,
+      ).hasMatch(cleaned);
+      final hasBankContext = RegExp(
+        r'\b(?:a/c|acct|account|avl\.?\s*bal|neft|imps|rtgs)\b',
+        caseSensitive: false,
+      ).hasMatch(text);
+      if (cleaned.isNotEmpty && (looksLikeBankSender || hasBankContext)) {
+        return cleaned;
+      }
     }
     return 'BANK';
   }

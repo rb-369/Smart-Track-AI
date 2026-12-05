@@ -35,7 +35,7 @@ def get_rag_store() -> QdrantRAGStore:
 
 
 def get_llm_adapter() -> LLMAdapter:
-    return LLMAdapter()
+    return LLMAdapter(scrub_ollama=False)
 
 
 class CategorizeRequest(BaseModel):
@@ -226,7 +226,7 @@ def _resolve_ledger_fact_answer(
                 forbidden,
             )
 
-    # 2. Top spending category
+    # 2. Top or least spending category
     if "category" in q and any(
         k in q for k in ("top", "most", "highest", "biggest", "largest")
     ):
@@ -244,6 +244,55 @@ def _resolve_ledger_fact_answer(
             [_format_num_variants(0.0)],
             [],
         )
+
+    if "category" in q and any(
+        k in q for k in ("least", "lowest", "smallest", "minimum")
+    ):
+        if isinstance(breakdown, list) and breakdown and isinstance(breakdown[-1], dict):
+            low_cat = str(breakdown[-1].get("category") or "Uncategorized")
+            low_amt = float(breakdown[-1].get("amount") or 0.0)
+            low_cnt = int(breakdown[-1].get("count") or 0)
+            return (
+                f"Among active spending categories in {month_label}, the lowest spend is {low_cat} with INR {low_amt:.2f} across {low_cnt} debit transaction(s).",
+                [[low_cat], _format_num_variants(low_amt)],
+                [],
+            )
+        return (
+            f"You have no debit spending recorded in {month_label} yet (INR 0.00).",
+            [_format_num_variants(0.0)],
+            [],
+        )
+
+    # 2b. Account balances & monthly budget
+    account_balances = aggregates.get("accountBalances") or {}
+    if any(k in q for k in ("balance", "bank account", "accounts", "how much money do i have", "budget")):
+        accts = account_balances.get("accounts") or []
+        total_bal = float(account_balances.get("totalBalance") or 0.0)
+        budget = float(account_balances.get("monthlyBudget") or 0.0)
+        if "budget" in q:
+            if budget > 0:
+                pct = (total_spend / budget) * 100
+                return (
+                    f"Your monthly budget is INR {budget:.2f}, and you have spent INR {total_spend:.2f} ({pct:.1f}%) in {month_label}.",
+                    [_format_num_variants(budget), _format_num_variants(total_spend)],
+                    [],
+                )
+            return (
+                f"You haven't set a monthly budget yet. Current spend in {month_label} is INR {total_spend:.2f}.",
+                [_format_num_variants(total_spend)],
+                [],
+            )
+        if accts:
+            parts = [
+                f"{a.get('bankName')} •{a.get('accountLast4')} (INR {float(a.get('balance') or 0.0):.2f})"
+                for a in accts
+                if isinstance(a, dict)
+            ]
+            return (
+                f"Your total balance across {len(accts)} account(s) is INR {total_bal:.2f}: {', '.join(parts)}.",
+                [_format_num_variants(total_bal)],
+                [],
+            )
 
     # 3. Projected spend / forecast
     if any(k in q for k in ("projected", "forecast", "estimate", "estimated", "run rate")):
@@ -506,6 +555,16 @@ async def ask_insights(
         "totalIncomeINR": enriched_aggregates.get("totalCredit"),
     }
 
+    tool_runner = LedgerToolRunner(
+        user_id=payload.userId,
+        rag_store=rag_store,
+        fallback_transactions=payload.transactions,
+        fallback_aggregates=enriched_aggregates,
+    )
+    account_balances = await tool_runner.get_account_balances()
+    if account_balances.get("accounts") or account_balances.get("monthlyBudget"):
+        enriched_aggregates["accountBalances"] = account_balances
+
     verified_answer, required_groups, forbidden_tokens = _resolve_ledger_fact_answer(
         payload.question,
         enriched_aggregates,
@@ -516,7 +575,7 @@ async def ask_insights(
         "You are the Smart-Track-AI Personal Finance Assistant.\n"
         "Rules:\n"
         "1. Always trust Verified Ledger Fact, Explicit Facts, and Requested Category Fact first.\n"
-        "2. Use Exact Aggregates (JSON) for monthly totals, allCategorySpend (which lists INR 0.0 for categories with no spend), debitTransactionCount, and forecast.projectedSpend / forecast.projectedTotal.\n"
+        "2. Use Exact Aggregates (JSON) and Account Balances for monthly totals, allCategorySpend (which lists INR 0.0 for categories with no spend), debitTransactionCount, and forecast.projectedSpend / forecast.projectedTotal.\n"
         "3. Debit transactions are spending; credit transactions are income/refunds and are NOT included in projectedSpend or totalSpend.\n"
         "4. Never invent numbers or attribute totalSpend to a category whose spendINR is 0.0.\n"
         "5. Be concise (2-4 sentences) and cite exact INR amounts and transaction IDs."
@@ -549,13 +608,6 @@ async def ask_insights(
                 provider, model_name = str(creds[0]), str(creds[1])
         except Exception:
             pass
-
-    tool_runner = LedgerToolRunner(
-        user_id=payload.userId,
-        rag_store=rag_store,
-        fallback_transactions=payload.transactions,
-        fallback_aggregates=enriched_aggregates,
-    )
 
     try:
         if inspect.iscoroutinefunction(
