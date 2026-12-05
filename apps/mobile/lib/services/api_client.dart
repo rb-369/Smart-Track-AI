@@ -432,6 +432,41 @@ class ApiClient {
     return TransactionItem.fromJson(txJson);
   }
 
+  /// Updates any transaction fields via `PATCH /api/transactions/:id`.
+  Future<TransactionItem> updateTransaction(
+    String id, {
+    String? direction,
+    double? amount,
+    String? merchantRaw,
+    String? category,
+    DateTime? occurredAt,
+    String? note,
+    List<String>? tags,
+  }) async {
+    final payload = <String, dynamic>{};
+    if (direction != null) payload['direction'] = direction;
+    if (amount != null) payload['amount'] = amount;
+    if (merchantRaw != null) payload['merchantRaw'] = merchantRaw;
+    if (category != null) payload['category'] = category;
+    if (occurredAt != null) {
+      payload['occurredAt'] = occurredAt.toUtc().toIso8601String();
+    }
+    if (note != null) payload['note'] = note;
+    if (tags != null) payload['tags'] = tags;
+
+    final body = await _authorizedJson(
+      'PATCH',
+      '/api/transactions/${Uri.encodeComponent(id)}',
+      payload: payload,
+      fallbackError: 'Failed to update transaction',
+    );
+    final txJson = body['transaction'];
+    if (txJson is! Map<String, dynamic>) {
+      throw const ApiException('Malformed transaction response');
+    }
+    return TransactionItem.fromJson(txJson);
+  }
+
   /// Deletes a transaction via `DELETE /api/transactions/:id`.
   Future<void> deleteTransaction(String id) async {
     await _authorizedJson(

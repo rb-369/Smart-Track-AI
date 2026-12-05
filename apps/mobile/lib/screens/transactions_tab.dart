@@ -746,15 +746,28 @@ class _TransactionDetailSheet extends StatefulWidget {
 }
 
 class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
+  late final TextEditingController _merchantController;
+  late final TextEditingController _amountController;
   late final TextEditingController _noteController;
+  late final TextEditingController _tagsController;
+  late String _direction;
   late String _category;
+  late DateTime _occurredAt;
   bool _busy = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
+    _merchantController =
+        TextEditingController(text: widget.transaction.displayMerchant);
+    _amountController =
+        TextEditingController(text: widget.transaction.amount.toString());
     _noteController = TextEditingController(text: widget.transaction.note);
+    _tagsController =
+        TextEditingController(text: widget.transaction.tags.join(', '));
+    _direction = widget.transaction.direction;
+    _occurredAt = widget.transaction.occurredAt.toLocal();
     _category = _txCategories.contains(widget.transaction.category)
         ? widget.transaction.category
         : 'Uncategorized';
@@ -762,20 +775,80 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
 
   @override
   void dispose() {
+    _merchantController.dispose();
+    _amountController.dispose();
     _noteController.dispose();
+    _tagsController.dispose();
     super.dispose();
   }
 
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _occurredAt,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2035),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _occurredAt = DateTime(
+        picked.year,
+        picked.month,
+        picked.day,
+        _occurredAt.hour,
+        _occurredAt.minute,
+      );
+    });
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_occurredAt),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _occurredAt = DateTime(
+        _occurredAt.year,
+        _occurredAt.month,
+        _occurredAt.day,
+        picked.hour,
+        picked.minute,
+      );
+    });
+  }
+
   Future<void> _save() async {
+    final merchant = _merchantController.text.trim();
+    final amount = double.tryParse(_amountController.text.trim());
+    if (merchant.isEmpty) {
+      setState(() => _error = 'Merchant/description is required');
+      return;
+    }
+    if (amount == null || amount <= 0) {
+      setState(() => _error = 'Enter a valid positive amount');
+      return;
+    }
+    final tags = _tagsController.text
+        .split(',')
+        .map((t) => t.trim())
+        .where((t) => t.isNotEmpty)
+        .toList();
+
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await widget.apiClient.updateTransactionContext(
+      await widget.apiClient.updateTransaction(
         widget.transaction.id,
-        note: _noteController.text.trim(),
+        direction: _direction,
+        amount: amount,
+        merchantRaw: merchant,
         category: _category,
+        occurredAt: _occurredAt,
+        note: _noteController.text.trim(),
+        tags: tags,
       );
       if (mounted) Navigator.of(context).pop(true);
     } on ApiException catch (e) {
@@ -821,8 +894,12 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
     final colors = context.appColors;
     final textTheme = Theme.of(context).textTheme;
     final tx = widget.transaction;
+    final dateStr =
+        '${_occurredAt.year}-${_occurredAt.month.toString().padLeft(2, '0')}-${_occurredAt.day.toString().padLeft(2, '0')}';
+    final timeStr =
+        '${_occurredAt.hour.toString().padLeft(2, '0')}:${_occurredAt.minute.toString().padLeft(2, '0')}';
 
-    return Padding(
+    return SingleChildScrollView(
       padding: EdgeInsets.only(
         left: AppSpacing.lg,
         right: AppSpacing.lg,
@@ -833,37 +910,12 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  tx.displayMerchant,
-                  style: textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              Text(
-                formatSignedInr(tx.amount, isDebit: tx.isDebit),
-                style: AppTheme.monoStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: tx.isDebit ? colors.textPrimary : colors.semanticCredit,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xs),
           Text(
-            formatShortTimestamp(tx.occurredAt),
-            style: AppTheme.monoStyle(
-              fontSize: 12,
-              color: colors.textSecondary,
-            ),
+            'Edit Transaction',
+            style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
           if (tx.rawSmsMasked.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.sm),
             Container(
               padding: const EdgeInsets.all(AppSpacing.sm),
               decoration: BoxDecoration(
@@ -879,6 +931,51 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
             ),
           ],
           const SizedBox(height: AppSpacing.md),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'debit', label: Text('Debit (- Spend)')),
+              ButtonSegment(value: 'credit', label: Text('Credit (+ Income)')),
+            ],
+            selected: {_direction},
+            onSelectionChanged: (sel) {
+              setState(() => _direction = sel.first);
+            },
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _merchantController,
+            decoration: const InputDecoration(labelText: 'Merchant / Payee'),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _amountController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Amount (INR)',
+              prefixText: '₹ ',
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : _pickDate,
+                  icon: const Icon(Icons.calendar_today, size: 16),
+                  label: Text(dateStr),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : _pickTime,
+                  icon: const Icon(Icons.schedule, size: 16),
+                  label: Text(timeStr),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
           DropdownButtonFormField<String>(
             initialValue: _category,
             decoration: const InputDecoration(labelText: 'Category'),
@@ -892,9 +989,16 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
           const SizedBox(height: AppSpacing.md),
           TextField(
             controller: _noteController,
-            decoration: const InputDecoration(labelText: 'Note'),
+            decoration: const InputDecoration(labelText: 'Context Note'),
             minLines: 1,
             maxLines: 2,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _tagsController,
+            decoration: const InputDecoration(
+              labelText: 'Tags (comma-separated, e.g. #trip, #lunch)',
+            ),
           ),
           if (_error != null) ...[
             const SizedBox(height: AppSpacing.sm),

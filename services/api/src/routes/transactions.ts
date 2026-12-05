@@ -64,6 +64,17 @@ const patchContextBodySchema = z.object({
   category: z.string().trim().min(1).optional(),
 });
 
+const patchTransactionBodySchema = z.object({
+  direction: z.enum(["debit", "credit"]).optional(),
+  amount: z.number().finite().positive().optional(),
+  merchantRaw: z.string().trim().min(1).optional(),
+  merchantNormalized: z.string().trim().min(1).optional(),
+  category: z.string().trim().min(1).optional(),
+  occurredAt: z.coerce.date().optional(),
+  note: z.string().trim().optional(),
+  tags: z.array(z.string().trim().min(1)).optional(),
+});
+
 type SyncTransactionItem = z.infer<typeof syncTransactionItemSchema>;
 
 function sendValidationError(reply: FastifyReply, error: z.ZodError) {
@@ -458,6 +469,84 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
 
     return reply.code(201).send({ transaction: serialized });
   });
+
+  app.patch(
+    "/:id",
+    async (
+      request: FastifyRequest<{ Params: { id: string } }>,
+      reply: FastifyReply
+    ) => {
+      const parsed = patchTransactionBodySchema.safeParse(request.body);
+      if (!parsed.success) {
+        return sendValidationError(reply, parsed.error);
+      }
+
+      const { id } = request.params;
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return reply.code(404).send({ error: "Transaction not found" });
+      }
+
+      const userId = request.userId!;
+      const existing = await Transaction.findOne({ _id: id, userId });
+      if (!existing) {
+        return reply.code(404).send({ error: "Transaction not found" });
+      }
+
+      const oldDelta =
+        existing.direction === "credit" ? existing.amount : -existing.amount;
+
+      if (parsed.data.direction !== undefined) {
+        existing.direction = parsed.data.direction;
+      }
+      if (parsed.data.amount !== undefined) {
+        existing.amount = parsed.data.amount;
+      }
+      if (parsed.data.merchantRaw !== undefined) {
+        existing.merchantRaw = parsed.data.merchantRaw;
+        if (parsed.data.merchantNormalized === undefined) {
+          existing.merchantNormalized = parsed.data.merchantRaw;
+        }
+      }
+      if (parsed.data.merchantNormalized !== undefined) {
+        existing.merchantNormalized = parsed.data.merchantNormalized;
+      }
+      if (parsed.data.occurredAt !== undefined) {
+        existing.occurredAt = parsed.data.occurredAt;
+      }
+      if (parsed.data.category !== undefined) {
+        existing.category = parsed.data.category;
+        existing.categorySource = "user";
+        existing.categoryConfidence = 1.0;
+      }
+      if (parsed.data.note !== undefined || parsed.data.tags !== undefined) {
+        existing.userContext = {
+          note: parsed.data.note ?? existing.userContext?.note ?? "",
+          tags: parsed.data.tags ?? existing.userContext?.tags ?? [],
+          updatedAt: new Date(),
+        };
+      }
+      existing.status = "completed";
+      await existing.save();
+
+      const newDelta =
+        existing.direction === "credit" ? existing.amount : -existing.amount;
+      const balanceDiff = newDelta - oldDelta;
+      if (balanceDiff !== 0 && existing.accountId) {
+        await Account.updateOne(
+          { _id: existing.accountId, userId },
+          {
+            $inc: { manualBalance: balanceDiff },
+            $set: { lastBalanceUpdatedAt: new Date() },
+          }
+        );
+      }
+
+      const serialized = serializeTransaction(existing);
+      await aiClient.upsertRag(userId, serialized);
+
+      return reply.code(200).send({ transaction: serialized });
+    }
+  );
 
   app.delete(
     "/:id",
