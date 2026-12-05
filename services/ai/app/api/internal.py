@@ -185,21 +185,65 @@ async def ask_insights(
             )
 
     cited_ids: list[str] = []
+    compact_retrieved: list[dict[str, Any]] = []
     for item in retrieved:
         tx_id = str(item.get("transactionId") or "")
         if tx_id and tx_id not in cited_ids:
             cited_ids.append(tx_id)
+        compact_retrieved.append(
+            {
+                "id": tx_id,
+                "summary": item.get("textSummary") or "",
+                "amount": item.get("amount"),
+                "merchant": item.get("merchantNormalized"),
+                "category": item.get("category"),
+            }
+        )
+
+    enriched_aggregates = dict(payload.aggregates)
+    if "forecast" not in enriched_aggregates and payload.transactions:
+        enriched_aggregates["forecast"] = forecast_monthly_expense(
+            payload.transactions
+        )
+    if "totalTransactionCount" not in enriched_aggregates and payload.transactions:
+        enriched_aggregates["totalTransactionCount"] = len(payload.transactions)
+
+    from app.ml.categorizer import STANDARD_CATEGORIES
+
+    category_totals: dict[str, float] = {cat: 0.0 for cat in STANDARD_CATEGORIES}
+    for row in enriched_aggregates.get("categoryBreakdown") or []:
+        if isinstance(row, dict) and row.get("category"):
+            category_totals[str(row["category"])] = float(row.get("amount") or 0.0)
+    enriched_aggregates["allCategorySpend"] = category_totals
+
+    q_lower = payload.question.lower()
+    matched_category_fact: dict[str, Any] | None = None
+    for cat, amt in category_totals.items():
+        if cat.lower() in q_lower or any(
+            part in q_lower for part in cat.lower().split() if len(part) >= 4
+        ):
+            matched_category_fact = {"category": cat, "spendINR": amt}
+            break
 
     system_prompt = (
-        "You are a personal finance assistant for Smart-Track-AI. "
-        "Answer the user's question using ONLY the provided exact aggregates and "
-        "retrieved transaction records. Cite only observed amounts, merchants, and "
-        "transaction IDs. Never invent or extrapolate figures."
+        "You are the Smart-Track-AI Personal Finance Assistant.\n"
+        "Rules:\n"
+        "1. If Requested Category Fact is present, use its exact spendINR for that category.\n"
+        "2. Use Exact Aggregates (JSON) for monthly totals, allCategorySpend (which lists INR 0.0 for categories with no spend), debitTransactionCount, and forecast.projectedSpend / forecast.projectedTotal.\n"
+        "3. Debit transactions are spending; credit transactions are income/refunds and are NOT included in projectedSpend or totalSpend.\n"
+        "4. Never invent numbers or attribute totalSpend to a category whose spendINR is 0.0.\n"
+        "5. Be concise (2-4 sentences) and cite exact INR amounts and transaction IDs."
+    )
+    fact_prefix = (
+        f"Requested Category Fact (JSON): {json.dumps(matched_category_fact)}\n\n"
+        if matched_category_fact is not None
+        else ""
     )
     user_prompt = (
         f"Question: {payload.question}\n\n"
-        f"Exact Aggregates (JSON):\n{json.dumps(payload.aggregates, default=str)}\n\n"
-        f"Retrieved Transactions (JSON):\n{json.dumps(retrieved, default=str)}"
+        f"{fact_prefix}"
+        f"Exact Aggregates (JSON):\n{json.dumps(enriched_aggregates, default=str)}\n\n"
+        f"Retrieved Transactions (JSON):\n{json.dumps(compact_retrieved, default=str)}"
     )
 
     try:

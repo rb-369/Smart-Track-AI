@@ -12,6 +12,7 @@ import { aiClient } from "../services/aiClient.js";
 import {
   MONTH_REGEX,
   computeMonthlyAggregates,
+  computeRunRateForecast,
   getDefaultMonth,
   serializeTransaction,
 } from "../services/analyticsHelpers.js";
@@ -75,11 +76,21 @@ export async function insightRoutes(app: FastifyInstance): Promise<void> {
       .lean();
 
     const serializedTxs = recentTxs.map((tx) => serializeTransaction(tx));
+    const forecast = computeRunRateForecast(month, aggregates.totalSpend);
+    const monthTxCount = aggregates.categoryBreakdown.reduce(
+      (acc, item) => acc + item.count,
+      0
+    );
 
     const aiResult = await aiClient.askInsights(
       userId,
       question,
-      { ...aggregates },
+      {
+        ...aggregates,
+        forecast,
+        debitTransactionCount: monthTxCount,
+        totalTransactionCount: serializedTxs.length,
+      },
       serializedTxs
     );
 
