@@ -826,9 +826,16 @@ def export_mongo_examples(
         client = MongoClient(mongo_uri)
 
     try:
+        from bson import ObjectId
+
+        user_filter: Any = (
+            {"$in": [ObjectId(user_id), user_id]}
+            if ObjectId.is_valid(user_id)
+            else user_id
+        )
         db = client[db_name] if db_name else client.get_default_database()
         collection = db[collection_name]
-        cursor = collection.find({"userId": user_id, "status": "completed"})
+        cursor = collection.find({"userId": user_filter, "status": "completed"})
         return [tx_to_chatml_example(tx) for tx in cursor]
     finally:
         if owns_client:
