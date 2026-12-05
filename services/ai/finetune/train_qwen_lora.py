@@ -122,6 +122,7 @@ def train(
         **{dtype_key: compute_dtype},
     )
     model.config.use_cache = False
+    model.config.torch_dtype = compute_dtype
     model = prepare_model_for_kbit_training(model)
 
     lora_config = LoraConfig(
@@ -168,6 +169,8 @@ def train(
     )
 
     sft_fields = {f.name for f in dataclasses.fields(SFTConfig)}
+    # On GPUs without native BF16 (e.g. T4 SM 7.5), disable AMP GradScaler (fp16=False, bf16=False)
+    # so bitsandbytes computes 4-bit layers in fp16 while trainable LoRA adapters train stably in fp32.
     sft_kwargs: dict[str, Any] = {
         "output_dir": str(out_path),
         "num_train_epochs": epochs,
@@ -180,7 +183,7 @@ def train(
         "save_strategy": "epoch",
         "eval_strategy": "epoch" if has_val else "no",
         "bf16": use_bf16,
-        "fp16": not use_bf16,
+        "fp16": False,
         "report_to": "none",
     }
     if "max_length" in sft_fields:
