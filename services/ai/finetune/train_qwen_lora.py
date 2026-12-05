@@ -93,13 +93,15 @@ def train(
 
     out_path.mkdir(parents=True, exist_ok=True)
 
+    major, _ = torch.cuda.get_device_capability(0)
+    use_bf16 = major >= 8
+    compute_dtype = torch.bfloat16 if use_bf16 else torch.float16
+
     bnb_config = BitsAndBytesConfig(
         load_in_4bit=True,
         bnb_4bit_quant_type="nf4",
         bnb_4bit_use_double_quant=True,
-        bnb_4bit_compute_dtype=torch.bfloat16
-        if torch.cuda.is_bf16_supported()
-        else torch.float16,
+        bnb_4bit_compute_dtype=compute_dtype,
     )
 
     tokenizer = AutoTokenizer.from_pretrained(base_model, trust_remote_code=True)
@@ -110,11 +112,16 @@ def train(
     model = AutoModelForCausalLM.from_pretrained(
         base_model,
         quantization_config=bnb_config,
+        torch_dtype=compute_dtype,
         device_map="auto",
         trust_remote_code=True,
     )
     model.config.use_cache = False
     model = prepare_model_for_kbit_training(model)
+    if not use_bf16:
+        for param in model.parameters():
+            if param.dtype == torch.bfloat16:
+                param.data = param.data.to(torch.float16)
 
     lora_config = LoraConfig(
         r=lora_r,
@@ -162,8 +169,8 @@ def train(
         "logging_steps": 5,
         "save_strategy": "epoch",
         "eval_strategy": "epoch" if has_val else "no",
-        "bf16": torch.cuda.is_bf16_supported(),
-        "fp16": not torch.cuda.is_bf16_supported(),
+        "bf16": use_bf16,
+        "fp16": not use_bf16,
         "report_to": "none",
     }
     if "max_length" in sft_fields:
