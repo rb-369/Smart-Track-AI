@@ -335,9 +335,21 @@ class ApiClient {
     }
 
     final parsed = pending.map((row) => row.toParsedTransaction()).toList();
-    final result = await syncTransactions(parsed);
-    await queue.markSynced(pending.map((row) => row.dedupeKey).toList());
-    return result;
+    final allKeys = <String>[];
+    var totalInserted = 0;
+    const chunkSize = 100;
+    for (var i = 0; i < parsed.length; i += chunkSize) {
+      final end = (i + chunkSize < parsed.length) ? i + chunkSize : parsed.length;
+      final chunk = parsed.sublist(i, end);
+      final result = await syncTransactions(chunk);
+      allKeys.addAll(result.syncedDedupeKeys);
+      totalInserted += result.insertedCount;
+      await queue.markSynced(chunk.map((row) => row.dedupeKey).toList());
+    }
+    return SyncResult(
+      syncedDedupeKeys: allKeys,
+      insertedCount: totalInserted,
+    );
   }
 
   /// Fetches monthly spend, category breakdown, and forecast pace from `GET /api/analytics/overview`.

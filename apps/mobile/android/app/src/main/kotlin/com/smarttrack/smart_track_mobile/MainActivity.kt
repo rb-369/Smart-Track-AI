@@ -30,8 +30,9 @@ class MainActivity : FlutterActivity() {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "readRecentSms" -> {
-                    val limit = call.argument<Int>("limit") ?: 50
-                    result.success(readRecentInboxSms(limit))
+                    val limit = call.argument<Int>("limit") ?: 1000
+                    val sinceMillis = call.argument<Number>("sinceMillis")?.toLong()
+                    result.success(readRecentInboxSms(limit, sinceMillis))
                 }
                 else -> result.notImplemented()
             }
@@ -40,7 +41,7 @@ class MainActivity : FlutterActivity() {
         registerSmsReceiver()
     }
 
-    private fun readRecentInboxSms(limit: Int): List<Map<String, Any?>> {
+    private fun readRecentInboxSms(limit: Int, sinceMillis: Long? = null): List<Map<String, Any?>> {
         val hasReadPermission = ContextCompat.checkSelfPermission(
             this,
             Manifest.permission.READ_SMS
@@ -57,11 +58,13 @@ class MainActivity : FlutterActivity() {
                 Telephony.Sms.BODY,
                 Telephony.Sms.DATE
             )
+            val selection = if (sinceMillis != null) "${Telephony.Sms.DATE} >= ?" else null
+            val selectionArgs = if (sinceMillis != null) arrayOf(sinceMillis.toString()) else null
             contentResolver.query(
                 Telephony.Sms.Inbox.CONTENT_URI,
                 projection,
-                null,
-                null,
+                selection,
+                selectionArgs,
                 "${Telephony.Sms.DATE} DESC"
             )?.use { cursor ->
                 val addressIdx = cursor.getColumnIndex(Telephony.Sms.ADDRESS)

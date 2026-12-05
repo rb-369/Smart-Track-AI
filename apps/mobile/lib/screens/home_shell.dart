@@ -83,9 +83,13 @@ class _HomeShellState extends State<HomeShell> {
 
     String message;
     try {
+      final now = DateTime.now();
+      final monthStart = DateTime(now.year, now.month, 1);
       final scanned = await widget.smsCapture.scanAndQueueRecentSms(
         queue: widget.queue,
         userId: widget.user.id,
+        limit: 1000,
+        since: monthStart,
       );
       final result = await widget.apiClient.syncPendingQueue(widget.queue);
       message =

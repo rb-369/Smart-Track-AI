@@ -37,7 +37,7 @@ class RawSmsMessage {
 /// Platform-agnostic interface for SMS permission & capture.
 abstract class SmsCaptureService {
   Future<bool> requestSmsPermission();
-  Future<List<RawSmsMessage>> readRecentSms({int limit = 50});
+  Future<List<RawSmsMessage>> readRecentSms({int limit = 1000, DateTime? since});
   Stream<RawSmsMessage> get onSmsReceived;
 }
 
@@ -75,14 +75,18 @@ class MethodChannelSmsCaptureService implements SmsCaptureService {
   }
 
   @override
-  Future<List<RawSmsMessage>> readRecentSms({int limit = 50}) async {
+  Future<List<RawSmsMessage>> readRecentSms({int limit = 1000, DateTime? since}) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return const [];
     }
     try {
+      final args = <String, dynamic>{'limit': limit};
+      if (since != null) {
+        args['sinceMillis'] = since.toUtc().millisecondsSinceEpoch;
+      }
       final result = await _channel.invokeMethod<List<dynamic>>(
         'readRecentSms',
-        {'limit': limit},
+        args,
       );
       if (result == null) return const [];
       return result
@@ -101,12 +105,13 @@ class MethodChannelSmsCaptureService implements SmsCaptureService {
   Future<int> scanAndQueueRecentSms({
     required LocalQueueService queue,
     String userId = '',
-    int limit = 50,
+    int limit = 1000,
+    DateTime? since,
   }) async {
     final granted = await requestSmsPermission();
     if (!granted) return 0;
 
-    final messages = await readRecentSms(limit: limit);
+    final messages = await readRecentSms(limit: limit, since: since);
     var queuedCount = 0;
     for (final msg in messages) {
       final parsed = BankSmsParser.parse(
