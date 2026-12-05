@@ -1,3 +1,4 @@
+import inspect
 import json
 import logging
 from typing import Any
@@ -7,6 +8,7 @@ from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
+from app.agent import TOOL_DEFINITIONS, LedgerToolRunner
 from app.llm.adapter import LLMAdapter
 from app.ml.analytics import (
     detect_anomalies,
@@ -548,12 +550,33 @@ async def ask_insights(
         except Exception:
             pass
 
+    tool_runner = LedgerToolRunner(
+        user_id=payload.userId,
+        rag_store=rag_store,
+        fallback_transactions=payload.transactions,
+        fallback_aggregates=enriched_aggregates,
+    )
+
     try:
-        answer = await llm_adapter.generate(
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            json_mode=False,
-        )
+        if inspect.iscoroutinefunction(
+            getattr(llm_adapter, "generate_with_tools", None)
+        ):
+            answer = await llm_adapter.generate_with_tools(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                tools=TOOL_DEFINITIONS,
+                tool_executor=tool_runner.execute,
+                max_steps=4,
+            )
+        else:
+            answer = await llm_adapter.generate(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                json_mode=False,
+            )
+        for qid in tool_runner.queried_tx_ids:
+            if qid and qid not in cited_ids:
+                cited_ids.append(qid)
         if verified_answer and not _llm_matches_facts(
             answer, required_groups, forbidden_tokens
         ):
