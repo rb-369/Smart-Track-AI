@@ -201,6 +201,48 @@ function TransactionsContent() {
     }
   };
 
+  const handleDeleteTx = async (txId: string) => {
+    try {
+      await api.deleteTransaction(txId);
+      setTransactions((prev) => prev.filter((t) => t.id !== txId));
+    } catch {
+      // Ignore if already deleted
+    }
+  };
+
+  const handleExportCsv = () => {
+    const header = [
+      "Date",
+      "Direction",
+      "Amount",
+      "Currency",
+      "Merchant",
+      "Category",
+      "Status",
+      "Note",
+      "Tags",
+    ];
+    const rows = filteredTransactions.map((tx) => [
+      tx.occurredAt,
+      tx.direction,
+      String(tx.amount),
+      tx.currency || currency,
+      `"${(tx.merchantNormalized || tx.merchantRaw).replace(/"/g, '""')}"`,
+      `"${tx.category.replace(/"/g, '""')}"`,
+      tx.status,
+      `"${(tx.userContext?.note || "").replace(/"/g, '""')}"`,
+      `"${(tx.userContext?.tags || []).join(" ")}"`,
+    ]);
+    const csv = [header.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `smart-track-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <AppShell needsContextCount={needsContextCount}>
       {/* Header */}
@@ -216,6 +258,18 @@ function TransactionsContent() {
             Transactions
           </h1>
         </div>
+        <button
+          type="button"
+          onClick={handleExportCsv}
+          disabled={filteredTransactions.length === 0}
+          className="rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors disabled:opacity-40"
+          style={{
+            backgroundColor: "var(--bg-surface)",
+            borderColor: "var(--border-subtle)",
+          }}
+        >
+          Export CSV
+        </button>
       </div>
 
       {/* Filter Tabs + Search + Category Filter */}
@@ -480,6 +534,18 @@ function TransactionsContent() {
                       {needsContext ? "Needs context" : "Completed"}
                     </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteTx(tx.id)}
+                    title="Delete transaction"
+                    className="rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors hover:opacity-80"
+                    style={{
+                      borderColor: "var(--border-subtle)",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    Delete
+                  </button>
 
                   <button
                     type="button"

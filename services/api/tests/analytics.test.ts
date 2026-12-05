@@ -359,6 +359,8 @@ describe("Analytics, Subscriptions & Insights routes", () => {
         answer:
           "You spent INR 1250 on Food & Dining at Swiggy for dinner with friends.",
         citedTransactionIds: [tx._id.toString()],
+        modelName: "smart-track-qwen",
+        provider: "local",
       });
 
     const askRes = await app.inject({
@@ -379,6 +381,9 @@ describe("Analytics, Subscriptions & Insights routes", () => {
       "You spent INR 1250 on Food & Dining at Swiggy for dinner with friends."
     );
     expect(askBody.citedTransactionIds).toEqual([tx._id.toString()]);
+    expect(askBody.modelName).toBe("smart-track-qwen");
+    expect(askBody.provider).toBe("local");
+    expect(askBody.insight.modelName).toBe("smart-track-qwen");
     expect(askBody.insight.type).toBe("qa");
     expect(askBody.insight.title).toBe(
       "How much did I spend on food with friends?"

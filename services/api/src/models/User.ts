@@ -10,6 +10,7 @@ export interface IUser {
   passwordHash: string;
   name: string;
   currency: string;
+  monthlyBudget: number;
   refreshTokens: RefreshTokenEntry[];
   createdAt: Date;
   updatedAt: Date;
@@ -50,6 +51,11 @@ const userSchema = new Schema<UserDocument>(
       type: String,
       default: "INR",
       trim: true,
+    },
+    monthlyBudget: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
     refreshTokens: {
       type: [refreshTokenSchema],

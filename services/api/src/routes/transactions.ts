@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import mongoose from "mongoose";
 import { z } from "zod";
@@ -40,6 +40,22 @@ const listQuerySchema = z.object({
   to: z.coerce.date().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).default(0),
+  q: z.string().trim().min(1).optional(),
+});
+
+const createManualTxSchema = z.object({
+  direction: z.enum(["debit", "credit"]),
+  amount: z.number().finite().positive(),
+  merchantRaw: z.string().trim().min(1),
+  category: z.string().trim().min(1).optional(),
+  note: z.string().trim().optional(),
+  tags: z.array(z.string().trim().min(1)).optional(),
+  accountId: z
+    .string()
+    .trim()
+    .refine((val) => mongoose.Types.ObjectId.isValid(val), "Invalid accountId")
+    .optional(),
+  occurredAt: z.coerce.date().optional(),
 });
 
 const patchContextBodySchema = z.object({
@@ -277,7 +293,7 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const userId = request.userId!;
-    const { status, category, accountId, from, to, limit, offset } = parsed.data;
+    const { status, category, accountId, from, to, limit, offset, q } = parsed.data;
 
     const filter: Record<string, unknown> = { userId };
     if (status) {
@@ -295,6 +311,17 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
       if (to) occurredAtFilter.$lte = to;
       filter.occurredAt = occurredAtFilter;
     }
+    if (q) {
+      const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = new RegExp(escaped, "i");
+      filter.$or = [
+        { merchantRaw: regex },
+        { merchantNormalized: regex },
+        { category: regex },
+        { "userContext.note": regex },
+        { "userContext.tags": regex },
+      ];
+    }
 
     const [transactions, needsContextCount] = await Promise.all([
       Transaction.find(filter)
@@ -309,6 +336,123 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
       needsContextCount,
     });
   });
+
+  app.post("/", async (request: FastifyRequest, reply: FastifyReply) => {
+    const parsed = createManualTxSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return sendValidationError(reply, parsed.error);
+    }
+
+    const userId = request.userId!;
+    const {
+      direction,
+      amount,
+      merchantRaw,
+      category,
+      note,
+      tags,
+      accountId,
+      occurredAt,
+    } = parsed.data;
+
+    let resolvedAccountId: mongoose.Types.ObjectId | null = null;
+    if (accountId) {
+      const ownedAcc = await Account.findOne({ _id: accountId, userId });
+      if (!ownedAcc) {
+        return reply.code(404).send({ error: "Account not found" });
+      }
+      resolvedAccountId = ownedAcc._id;
+    }
+
+    let resolvedCategory = category;
+    let categorySource: "user" | "rule" | "ml" | "llm" = "user";
+    let categoryConfidence = 1.0;
+
+    if (!resolvedCategory) {
+      const aiCat = await aiClient.categorize({
+        userId,
+        merchantRaw,
+        merchantNormalized: merchantRaw,
+        amount,
+        direction,
+      });
+      resolvedCategory = aiCat.category;
+      categorySource = aiCat.categorySource;
+      categoryConfidence = aiCat.categoryConfidence;
+    }
+
+    const tx = new Transaction({
+      userId,
+      accountId: resolvedAccountId,
+      direction,
+      amount,
+      currency: "INR",
+      merchantRaw,
+      merchantNormalized: merchantRaw,
+      refId: null,
+      dedupeKey: `manual_${randomUUID()}`,
+      occurredAt: occurredAt ?? new Date(),
+      source: "manual",
+      rawSmsMasked: "",
+      rawSmsBalance: null,
+      category: resolvedCategory,
+      categorySource,
+      categoryConfidence,
+      status: "completed",
+      userContext: {
+        note: note ?? "",
+        tags: tags ?? [],
+        updatedAt: new Date(),
+      },
+    });
+    await tx.save();
+
+    if (resolvedAccountId) {
+      const delta = direction === "credit" ? amount : -amount;
+      await Account.updateOne(
+        { _id: resolvedAccountId, userId },
+        { $inc: { manualBalance: delta }, $set: { lastBalanceUpdatedAt: new Date() } }
+      );
+    }
+
+    const serialized = serializeTransaction(tx);
+    await aiClient.upsertRag(userId, serialized);
+
+    return reply.code(201).send({ transaction: serialized });
+  });
+
+  app.delete(
+    "/:id",
+    async (
+      request: FastifyRequest<{ Params: { id: string } }>,
+      reply: FastifyReply
+    ) => {
+      const { id } = request.params;
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return reply.code(404).send({ error: "Transaction not found" });
+      }
+
+      const userId = request.userId!;
+      const deleted = await Transaction.findOneAndDelete({ _id: id, userId });
+      if (!deleted) {
+        return reply.code(404).send({ error: "Transaction not found" });
+      }
+
+      if (deleted.accountId) {
+        const reverseDelta =
+          deleted.direction === "credit" ? -deleted.amount : deleted.amount;
+        await Account.updateOne(
+          { _id: deleted.accountId, userId },
+          {
+            $inc: { manualBalance: reverseDelta },
+            $set: { lastBalanceUpdatedAt: new Date() },
+          }
+        );
+      }
+
+      return reply.code(200).send({ deleted: true, id });
+    }
+  );
 
   app.patch(
     "/:id/context",

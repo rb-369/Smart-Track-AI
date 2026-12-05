@@ -84,6 +84,18 @@ function InsightCalloutCard({
               {insight.period}
             </span>
           )}
+          {insight.modelName && (
+            <span
+              className="tabular-nums rounded-md px-2 py-0.5 text-[11px] font-medium"
+              style={{
+                backgroundColor: "var(--bg-subtle)",
+                color: "var(--accent-primary)",
+              }}
+            >
+              {insight.modelName}
+              {insight.provider ? ` · ${insight.provider}` : ""}
+            </span>
+          )}
         </div>
         <span
           className="tabular-nums text-xs"

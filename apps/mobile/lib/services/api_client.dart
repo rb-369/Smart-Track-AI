@@ -15,12 +15,14 @@ class AuthUser {
     required this.email,
     required this.name,
     this.currency = 'INR',
+    this.monthlyBudget = 0.0,
   });
 
   final String id;
   final String email;
   final String name;
   final String currency;
+  final double monthlyBudget;
 
   factory AuthUser.fromJson(Map<String, dynamic> json) {
     return AuthUser(
@@ -28,6 +30,7 @@ class AuthUser {
       email: (json['email'] ?? '') as String,
       name: (json['name'] ?? '') as String,
       currency: (json['currency'] as String?) ?? 'INR',
+      monthlyBudget: (json['monthlyBudget'] as num?)?.toDouble() ?? 0.0,
     );
   }
 
@@ -36,6 +39,7 @@ class AuthUser {
         'email': email,
         'name': name,
         'currency': currency,
+        'monthlyBudget': monthlyBudget,
       };
 }
 
@@ -353,11 +357,13 @@ class ApiClient {
   Future<TransactionsPage> fetchTransactions({
     String? status,
     String? category,
+    String? q,
     int limit = 50,
   }) async {
     final params = <String, String>{'limit': limit.toString()};
     if (status != null && status.isNotEmpty) params['status'] = status;
     if (category != null && category.isNotEmpty) params['category'] = category;
+    if (q != null && q.trim().isNotEmpty) params['q'] = q.trim();
     final query = Uri(queryParameters: params).query;
     final body = await _authorizedJson(
       'GET',
@@ -377,6 +383,76 @@ class ApiClient {
       transactions: items,
       needsContextCount: needsContextCount,
     );
+  }
+
+  /// Creates a manual transaction via `POST /api/transactions`.
+  Future<TransactionItem> createTransaction({
+    required String direction,
+    required double amount,
+    required String merchantRaw,
+    String? category,
+    String? note,
+    List<String>? tags,
+    String? accountId,
+  }) async {
+    final payload = <String, dynamic>{
+      'direction': direction,
+      'amount': amount,
+      'merchantRaw': merchantRaw.trim(),
+    };
+    if (category != null && category.isNotEmpty) payload['category'] = category;
+    if (note != null && note.trim().isNotEmpty) payload['note'] = note.trim();
+    if (tags != null && tags.isNotEmpty) payload['tags'] = tags;
+    if (accountId != null && accountId.isNotEmpty) {
+      payload['accountId'] = accountId;
+    }
+
+    final body = await _authorizedJson(
+      'POST',
+      '/api/transactions',
+      payload: payload,
+      fallbackError: 'Failed to create transaction',
+    );
+    final txJson = body['transaction'];
+    if (txJson is! Map<String, dynamic>) {
+      throw const ApiException('Malformed transaction response');
+    }
+    return TransactionItem.fromJson(txJson);
+  }
+
+  /// Deletes a transaction via `DELETE /api/transactions/:id`.
+  Future<void> deleteTransaction(String id) async {
+    await _authorizedJson(
+      'DELETE',
+      '/api/transactions/${Uri.encodeComponent(id)}',
+      fallbackError: 'Failed to delete transaction',
+    );
+  }
+
+  /// Deletes an account via `DELETE /api/accounts/:id`.
+  Future<void> deleteAccount(String id) async {
+    await _authorizedJson(
+      'DELETE',
+      '/api/accounts/${Uri.encodeComponent(id)}',
+      fallbackError: 'Failed to delete account',
+    );
+  }
+
+  /// Updates monthly budget via `PATCH /api/auth/me`.
+  Future<AuthUser> updateMonthlyBudget(double monthlyBudget) async {
+    final body = await _authorizedJson(
+      'PATCH',
+      '/api/auth/me',
+      payload: {'monthlyBudget': monthlyBudget},
+      fallbackError: 'Failed to update budget',
+    );
+    final userJson = body['user'];
+    if (userJson is! Map<String, dynamic>) {
+      throw const ApiException('Malformed user response');
+    }
+    final user = AuthUser.fromJson(userJson);
+    await _storage.write(_userKey, jsonEncode(user.toJson()));
+    return user;
   }
 
   /// Updates user context (note, tags, category) via `PATCH /api/transactions/:id/context`.
@@ -513,10 +589,14 @@ class ApiClient {
     final answer = (body['answer'] as String?)?.trim().isNotEmpty == true
         ? (body['answer'] as String).trim()
         : insight.narrative;
+    final modelName = (body['modelName'] as String?) ?? insight.modelName;
+    final provider = (body['provider'] as String?) ?? insight.provider;
     return AskInsightResult(
       insight: insight,
       answer: answer,
       citedTransactionIds: cited,
+      modelName: modelName,
+      provider: provider,
     );
   }
 
@@ -583,6 +663,8 @@ class ApiClient {
         return _http.post(uri, headers: headers, body: encoded);
       case 'PATCH':
         return _http.patch(uri, headers: headers, body: encoded);
+      case 'DELETE':
+        return _http.delete(uri, headers: headers);
       default:
         throw ArgumentError('Unsupported HTTP method: $method');
     }

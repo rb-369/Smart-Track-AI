@@ -180,6 +180,31 @@ class _InsightsTabState extends State<InsightsTab> {
                       hintText: 'Why did my spending jump this month?',
                     ),
                   ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      for (final prompt in const [
+                        'Top spending category?',
+                        'Projected spend this month?',
+                        'Who sent me money?',
+                        'Recurring charges?',
+                      ])
+                        ActionChip(
+                          label: Text(
+                            prompt,
+                            style: textTheme.labelSmall,
+                          ),
+                          onPressed: _asking
+                              ? null
+                              : () {
+                                  _questionController.text = prompt;
+                                  _submitQuestion();
+                                },
+                        ),
+                    ],
+                  ),
                   if (_askError != null) ...[
                     const SizedBox(height: AppSpacing.sm),
                     Text(
@@ -297,13 +322,40 @@ class _AiInsightCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
             const Divider(),
             const SizedBox(height: AppSpacing.sm),
-            Text(
-              'Grounded in $count ${count == 1 ? 'transaction' : 'transactions'}',
-              style: AppTheme.monoStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: colors.accentPrimary,
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Grounded in $count ${count == 1 ? 'transaction' : 'transactions'}',
+                  style: AppTheme.monoStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: colors.accentPrimary,
+                  ),
+                ),
+                if (insight.modelName.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.bgSubtle,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: colors.borderSubtle),
+                    ),
+                    child: Text(
+                      insight.provider.isNotEmpty
+                          ? '${insight.modelName} · ${insight.provider}'
+                          : insight.modelName,
+                      style: AppTheme.monoStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ),
+              ],
             ),
             if (insight.citedTransactionIds.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.sm),

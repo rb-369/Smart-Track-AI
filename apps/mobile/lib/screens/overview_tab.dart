@@ -25,6 +25,8 @@ class OverviewTab extends StatefulWidget {
 class _OverviewTabState extends State<OverviewTab> {
   OverviewData? _overview;
   List<AccountItem> _accounts = const [];
+  double _monthlyBudget = 0.0;
+  String? _selectedMonth;
   bool _loading = true;
   String? _error;
 
@@ -49,15 +51,18 @@ class _OverviewTabState extends State<OverviewTab> {
     });
     try {
       final results = await Future.wait([
-        widget.apiClient.fetchOverview(),
+        widget.apiClient.fetchOverview(month: _selectedMonth),
         widget.apiClient.fetchAccounts(),
+        widget.apiClient.getStoredUser(),
       ]);
       if (!mounted) return;
       final overview = results[0] as OverviewData;
       final accounts = results[1] as List<AccountItem>;
+      final user = results[2] as AuthUser?;
       setState(() {
         _overview = overview;
         _accounts = accounts;
+        _monthlyBudget = user?.monthlyBudget ?? 0.0;
         _loading = false;
       });
       widget.onNeedsContextCountChanged?.call(overview.needsContextCount);
@@ -76,6 +81,33 @@ class _OverviewTabState extends State<OverviewTab> {
     }
   }
 
+  void _shiftMonth(int delta) {
+    final base = _selectedMonth ?? _overview?.month;
+    if (base == null || base.length < 7) return;
+    final parts = base.split('-');
+    final year = int.tryParse(parts[0]);
+    final month = int.tryParse(parts[1]);
+    if (year == null || month == null) return;
+    final next = DateTime.utc(year, month + delta, 1);
+    final formatted =
+        '${next.year.toString().padLeft(4, '0')}-${next.month.toString().padLeft(2, '0')}';
+    setState(() => _selectedMonth = formatted);
+    _loadData();
+  }
+
+  Future<void> _showBudgetDialog() async {
+    final updated = await showDialog<double>(
+      context: context,
+      builder: (_) => _BudgetDialog(
+        currentBudget: _monthlyBudget,
+        apiClient: widget.apiClient,
+      ),
+    );
+    if (updated != null && mounted) {
+      setState(() => _monthlyBudget = updated);
+    }
+  }
+
   Future<void> _showAddAccountDialog() async {
     final created = await showDialog<AccountItem>(
       context: context,
@@ -87,7 +119,7 @@ class _OverviewTabState extends State<OverviewTab> {
   }
 
   Future<void> _showEditBalanceDialog(AccountItem account) async {
-    final updated = await showDialog<AccountItem>(
+    final result = await showDialog<_EditBalanceResult>(
       context: context,
       builder: (_) => _EditBalanceDialog(
         account: account,
@@ -95,10 +127,15 @@ class _OverviewTabState extends State<OverviewTab> {
       ),
     );
 
-    if (updated != null && mounted) {
+    if (result == null || !mounted) return;
+    if (result.deleted) {
+      setState(() {
+        _accounts = _accounts.where((a) => a.id != account.id).toList();
+      });
+    } else if (result.updated != null) {
       setState(() {
         _accounts = _accounts
-            .map((a) => a.id == updated.id ? updated : a)
+            .map((a) => a.id == result.updated!.id ? result.updated! : a)
             .toList();
       });
     }
@@ -152,9 +189,17 @@ class _OverviewTabState extends State<OverviewTab> {
           _ForecastCard(
             overview: overview,
             paceRatio: paceRatio,
+            onPrevMonth: () => _shiftMonth(-1),
+            onNextMonth: () => _shiftMonth(1),
           ),
           const SizedBox(height: AppSpacing.md),
           _NetCashflowCard(overview: overview),
+          const SizedBox(height: AppSpacing.md),
+          _BudgetCard(
+            totalSpend: overview.totalSpend,
+            budget: _monthlyBudget,
+            onEdit: _showBudgetDialog,
+          ),
           if (overview.dailySeries.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.xl),
             Text(
@@ -621,10 +666,14 @@ class _ForecastCard extends StatelessWidget {
   const _ForecastCard({
     required this.overview,
     required this.paceRatio,
+    this.onPrevMonth,
+    this.onNextMonth,
   });
 
   final OverviewData overview;
   final double paceRatio;
+  final VoidCallback? onPrevMonth;
+  final VoidCallback? onNextMonth;
 
   @override
   Widget build(BuildContext context) {
@@ -641,18 +690,51 @@ class _ForecastCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Monthly Spend vs. Forecast Pace',
-                  style: textTheme.labelLarge?.copyWith(
-                    color: colors.textSecondary,
+                Flexible(
+                  child: Text(
+                    'Monthly Spend vs. Forecast Pace',
+                    style: textTheme.labelLarge?.copyWith(
+                      color: colors.textSecondary,
+                    ),
                   ),
                 ),
-                Text(
-                  overview.month,
-                  style: AppTheme.monoStyle(
-                    fontSize: 12,
-                    color: colors.textSecondary,
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (onPrevMonth != null)
+                      InkWell(
+                        onTap: onPrevMonth,
+                        borderRadius: BorderRadius.circular(6),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(
+                            Icons.chevron_left,
+                            size: 16,
+                            color: colors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    Text(
+                      overview.month,
+                      style: AppTheme.monoStyle(
+                        fontSize: 12,
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                    if (onNextMonth != null)
+                      InkWell(
+                        onTap: onNextMonth,
+                        borderRadius: BorderRadius.circular(6),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(
+                            Icons.chevron_right,
+                            size: 16,
+                            color: colors.textSecondary,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ],
             ),
@@ -788,6 +870,213 @@ class _AccountCard extends StatelessWidget {
   }
 }
 
+class _EditBalanceResult {
+  const _EditBalanceResult({this.updated, this.deleted = false});
+
+  final AccountItem? updated;
+  final bool deleted;
+}
+
+class _BudgetCard extends StatelessWidget {
+  const _BudgetCard({
+    required this.totalSpend,
+    required this.budget,
+    required this.onEdit,
+  });
+
+  final double totalSpend;
+  final double budget;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final textTheme = Theme.of(context).textTheme;
+    final hasBudget = budget > 0;
+    final ratio = hasBudget ? (totalSpend / budget).clamp(0.0, 1.0) : 0.0;
+    final over = hasBudget && totalSpend > budget;
+
+    return Card(
+      child: InkWell(
+        onTap: onEdit,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Monthly Budget',
+                    style: textTheme.labelLarge?.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                  Text(
+                    hasBudget ? 'Edit' : 'Set Budget',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: colors.accentPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              if (!hasBudget)
+                Text(
+                  'Tap to set a monthly spending target.',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colors.textSecondary,
+                  ),
+                )
+              else ...[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '${formatInr(totalSpend)} / ${formatInr(budget)}',
+                      style: AppTheme.monoStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: over ? colors.semanticDebit : colors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      '${((totalSpend / budget) * 100).round()}%',
+                      style: AppTheme.monoStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: over ? colors.semanticDebit : colors.semanticCredit,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: ratio,
+                    minHeight: 7,
+                    backgroundColor: colors.bgSubtle,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      over ? colors.semanticDebit : colors.semanticCredit,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BudgetDialog extends StatefulWidget {
+  const _BudgetDialog({
+    required this.currentBudget,
+    required this.apiClient,
+  });
+
+  final double currentBudget;
+  final ApiClient apiClient;
+
+  @override
+  State<_BudgetDialog> createState() => _BudgetDialogState();
+}
+
+class _BudgetDialogState extends State<_BudgetDialog> {
+  late final TextEditingController _controller;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(
+      text: widget.currentBudget > 0
+          ? widget.currentBudget.toStringAsFixed(0)
+          : '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final val = double.tryParse(_controller.text.trim());
+    if (val == null || val < 0) {
+      setState(() => _error = 'Enter a valid budget amount');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final user = await widget.apiClient.updateMonthlyBudget(val);
+      if (mounted) Navigator.of(context).pop(user.monthlyBudget);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'Failed to update budget';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Monthly Budget'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _controller,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Target Spend (INR)',
+              prefixText: '₹ ',
+              hintText: '15000',
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              _error!,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: context.appColors.semanticDebit,
+                  ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _saving ? null : _save,
+          child: Text(_saving ? 'Saving...' : 'Save'),
+        ),
+      ],
+    );
+  }
+}
+
 class _EditBalanceDialog extends StatefulWidget {
   const _EditBalanceDialog({
     required this.account,
@@ -835,7 +1124,9 @@ class _EditBalanceDialogState extends State<_EditBalanceDialog> {
         widget.account.id,
         parsed,
       );
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) {
+        Navigator.of(context).pop(_EditBalanceResult(updated: saved));
+      }
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -847,6 +1138,31 @@ class _EditBalanceDialogState extends State<_EditBalanceDialog> {
       setState(() {
         _saving = false;
         _error = 'Failed to update balance';
+      });
+    }
+  }
+
+  Future<void> _deleteAccount() async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.apiClient.deleteAccount(widget.account.id);
+      if (mounted) {
+        Navigator.of(context).pop(const _EditBalanceResult(deleted: true));
+      }
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'Failed to delete account';
       });
     }
   }
@@ -879,6 +1195,13 @@ class _EditBalanceDialogState extends State<_EditBalanceDialog> {
         ],
       ),
       actions: [
+        TextButton(
+          onPressed: _saving ? null : _deleteAccount,
+          child: Text(
+            'Delete',
+            style: TextStyle(color: context.appColors.semanticDebit),
+          ),
+        ),
         TextButton(
           onPressed: _saving ? null : () => Navigator.of(context).pop(),
           child: const Text('Cancel'),

@@ -11,6 +11,7 @@ export interface User {
   email: string;
   name: string;
   currency: string;
+  monthlyBudget?: number;
 }
 
 export interface AuthResponse {
@@ -127,6 +128,8 @@ export interface InsightItem {
   narrative: string;
   citedTransactionIds: string[];
   period: string;
+  modelName?: string;
+  provider?: string;
   createdAt: string;
 }
 
@@ -134,6 +137,8 @@ export interface AskInsightResponse {
   insight: InsightItem;
   answer: string;
   citedTransactionIds: string[];
+  modelName?: string;
+  provider?: string;
 }
 
 export class ApiError extends Error {
@@ -339,6 +344,13 @@ export const api = {
     return apiFetch<{ user: User }>("/api/auth/me");
   },
 
+  updateMe(body: { name?: string; currency?: string; monthlyBudget?: number }) {
+    return apiFetch<{ user: User }>("/api/auth/me", {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    });
+  },
+
   getOverview(month?: string) {
     const qs = month ? `?month=${encodeURIComponent(month)}` : "";
     return apiFetch<OverviewResponse>(`/api/analytics/overview${qs}`);
@@ -347,17 +359,42 @@ export const api = {
   listTransactions(params?: {
     status?: "needs_context" | "completed";
     category?: string;
+    q?: string;
     limit?: number;
     offset?: number;
   }) {
     const search = new URLSearchParams();
     if (params?.status) search.set("status", params.status);
     if (params?.category) search.set("category", params.category);
+    if (params?.q) search.set("q", params.q);
     if (params?.limit !== undefined) search.set("limit", String(params.limit));
     if (params?.offset !== undefined) search.set("offset", String(params.offset));
     const qs = search.toString();
     return apiFetch<TransactionsListResponse>(
       `/api/transactions${qs ? `?${qs}` : ""}`
+    );
+  },
+
+  createTransaction(body: {
+    direction: "debit" | "credit";
+    amount: number;
+    merchantRaw: string;
+    category?: string;
+    note?: string;
+    tags?: string[];
+    accountId?: string;
+    occurredAt?: string;
+  }) {
+    return apiFetch<{ transaction: Transaction }>("/api/transactions", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  },
+
+  deleteTransaction(id: string) {
+    return apiFetch<{ deleted: boolean; id: string }>(
+      `/api/transactions/${encodeURIComponent(id)}`,
+      { method: "DELETE" }
     );
   },
 
@@ -396,6 +433,13 @@ export const api = {
         method: "PATCH",
         body: JSON.stringify({ manualBalance }),
       }
+    );
+  },
+
+  deleteAccount(id: string) {
+    return apiFetch<{ deleted: boolean; id: string }>(
+      `/api/accounts/${encodeURIComponent(id)}`,
+      { method: "DELETE" }
     );
   },
 

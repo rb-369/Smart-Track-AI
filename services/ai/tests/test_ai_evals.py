@@ -53,7 +53,9 @@ async def test_ask_insights_enriches_forecast_and_counts_in_prompt() -> None:
         },
         transactions=SAMPLE_TRANSACTIONS,
     )
-    await ask_insights(req, rag_store=_EmptyRagStore(), llm_adapter=llm)  # type: ignore[arg-type]
+    res = await ask_insights(req, rag_store=_EmptyRagStore(), llm_adapter=llm)  # type: ignore[arg-type]
+    assert res.modelName
+    assert res.provider
     assert len(llm.calls) == 1
     sys_prompt, user_prompt = llm.calls[0]
     assert "projectedSpend" in sys_prompt

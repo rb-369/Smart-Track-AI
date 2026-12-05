@@ -46,6 +46,8 @@ function serializeInsight(
     narrative: obj.narrative,
     citedTransactionIds: citedIds,
     period: obj.period,
+    modelName: obj.modelName ?? "",
+    provider: obj.provider ?? "",
     createdAt: obj.createdAt,
   };
 }
@@ -82,6 +84,11 @@ export async function insightRoutes(app: FastifyInstance): Promise<void> {
       0
     );
 
+    const [yStr, mStr] = month.split("-");
+    const prevDate = new Date(Date.UTC(Number(yStr), Number(mStr) - 2, 1));
+    const prevMonth = prevDate.toISOString().slice(0, 7);
+    const prevAggregates = await computeMonthlyAggregates(userId, prevMonth);
+
     const aiResult = await aiClient.askInsights(
       userId,
       question,
@@ -90,6 +97,11 @@ export async function insightRoutes(app: FastifyInstance): Promise<void> {
         forecast,
         debitTransactionCount: monthTxCount,
         totalTransactionCount: serializedTxs.length,
+        previousMonth: {
+          month: prevMonth,
+          totalSpend: prevAggregates.totalSpend,
+          totalCredit: prevAggregates.totalCredit,
+        },
       },
       serializedTxs
     );
@@ -105,6 +117,15 @@ export async function insightRoutes(app: FastifyInstance): Promise<void> {
             aiResult.narrative.trim().length > 0
           ? aiResult.narrative.trim()
           : fallbackAnswer;
+
+    const modelName =
+      aiResult && typeof aiResult.modelName === "string"
+        ? aiResult.modelName.trim()
+        : "aggregates-fallback";
+    const provider =
+      aiResult && typeof aiResult.provider === "string"
+        ? aiResult.provider.trim()
+        : "fallback";
 
     const rawCited = Array.isArray(aiResult?.citedTransactionIds)
       ? aiResult.citedTransactionIds
@@ -129,12 +150,16 @@ export async function insightRoutes(app: FastifyInstance): Promise<void> {
       narrative: answer,
       citedTransactionIds: citedObjectIds,
       period: month,
+      modelName,
+      provider,
     });
 
     return reply.code(200).send({
       insight: serializeInsight(insight),
       answer,
       citedTransactionIds: validCitedStrings,
+      modelName,
+      provider,
     });
   });
 

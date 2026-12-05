@@ -132,4 +132,27 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
       });
     }
   );
+
+  app.delete(
+    "/:id",
+    async (
+      request: FastifyRequest<{ Params: { id: string } }>,
+      reply: FastifyReply
+    ) => {
+      const { id } = request.params;
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return reply.code(404).send({ error: "Account not found" });
+      }
+
+      const deleted = await Account.findOneAndDelete({
+        _id: id,
+        userId: request.userId,
+      });
+      if (!deleted) {
+        return reply.code(404).send({ error: "Account not found" });
+      }
+
+      return reply.code(200).send({ deleted: true, id });
+    }
+  );
 }

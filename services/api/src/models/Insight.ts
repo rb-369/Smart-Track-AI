@@ -13,6 +13,8 @@ export interface IInsight {
   narrative: string;
   citedTransactionIds: mongoose.Types.ObjectId[];
   period: string;
+  modelName?: string;
+  provider?: string;
   createdAt: Date;
 }
 
@@ -50,6 +52,16 @@ const insightSchema = new Schema<InsightDocument>(
     period: {
       type: String,
       required: true,
+      trim: true,
+    },
+    modelName: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    provider: {
+      type: String,
+      default: "",
       trim: true,
     },
   },

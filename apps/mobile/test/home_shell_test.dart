@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:smart_track_mobile/screens/home_shell.dart';
+import 'package:smart_track_mobile/screens/insights_tab.dart';
 import 'package:smart_track_mobile/services/api_client.dart';
 import 'package:smart_track_mobile/services/local_queue.dart';
 import 'package:smart_track_mobile/services/sms_capture_service.dart';
@@ -289,11 +290,6 @@ void main() {
     // 4. Insights tab assertions
     await tester.tap(find.text('Insights'));
     await tester.pumpAndSettle();
-    expect(find.text('Flagged Anomalies'), findsOneWidget);
-    expect(find.text('Unusually high travel charge'), findsOneWidget);
-    expect(find.text('Detected Recurring Subscriptions'), findsOneWidget);
-    expect(find.text('Spotify'), findsOneWidget);
-
     await tester.enterText(
       find.widgetWithText(TextField, 'Why did my spending jump this month?'),
       'How much on food?',
@@ -302,5 +298,18 @@ void main() {
     await tester.tap(find.text('Ask AI'));
     await tester.pumpAndSettle();
     expect(find.text('Grounded in 1 transaction'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Spotify'),
+      200,
+      scrollable: find.descendant(
+        of: find.byType(InsightsTab),
+        matching: find.byType(Scrollable),
+      ).first,
+    );
+    expect(find.text('Flagged Anomalies'), findsOneWidget);
+    expect(find.text('Unusually high travel charge'), findsOneWidget);
+    expect(find.text('Detected Recurring Subscriptions'), findsOneWidget);
+    expect(find.text('Spotify'), findsOneWidget);
   });
 }

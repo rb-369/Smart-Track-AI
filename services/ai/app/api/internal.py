@@ -97,6 +97,8 @@ class InsightsAskRequest(BaseModel):
 class InsightsAskResponse(BaseModel):
     answer: str
     citedTransactionIds: list[str]
+    modelName: str = ""
+    provider: str = ""
 
 
 @router.post("/categorize", response_model=CategorizeResponse)
@@ -168,8 +170,19 @@ async def ask_insights(
     except Exception:
         retrieved = []
 
+    target_month = str(payload.aggregates.get("month") or "").strip()
     if not retrieved and payload.transactions:
-        for tx in payload.transactions[:8]:
+        month_txs = (
+            [
+                tx
+                for tx in payload.transactions
+                if str(tx.get("occurredAt") or "").startswith(target_month)
+            ]
+            if target_month
+            else []
+        )
+        candidates = month_txs if month_txs else payload.transactions
+        for tx in candidates[:8]:
             tx_id = str(
                 tx.get("transactionId") or tx.get("_id") or tx.get("id") or ""
             )
@@ -225,11 +238,48 @@ async def ask_insights(
             matched_category_fact = {"category": cat, "spendINR": amt}
             break
 
+    breakdown = enriched_aggregates.get("categoryBreakdown") or []
+    top_cat = (
+        f"{breakdown[0].get('category')} (INR {breakdown[0].get('amount')})"
+        if isinstance(breakdown, list) and breakdown and isinstance(breakdown[0], dict)
+        else "None"
+    )
+    top_merchants = enriched_aggregates.get("topMerchants") or []
+    top_merchant = (
+        f"{top_merchants[0].get('merchant')} (INR {top_merchants[0].get('amount')})"
+        if isinstance(top_merchants, list) and top_merchants and isinstance(top_merchants[0], dict)
+        else "None"
+    )
+    top_income = enriched_aggregates.get("topIncomeSources") or []
+    top_sender = (
+        f"{top_income[0].get('merchant')} (INR {top_income[0].get('amount')})"
+        if isinstance(top_income, list) and top_income and isinstance(top_income[0], dict)
+        else "None"
+    )
+    forecast_obj = enriched_aggregates.get("forecast") or {}
+    projected_val = (
+        forecast_obj.get("projectedSpend")
+        if isinstance(forecast_obj, dict) and forecast_obj.get("projectedSpend") is not None
+        else forecast_obj.get("projectedTotal")
+        if isinstance(forecast_obj, dict)
+        else None
+    )
+
+    explicit_facts = {
+        "month": target_month or enriched_aggregates.get("month"),
+        "topCategory": top_cat,
+        "topSpendingMerchant": top_merchant,
+        "topIncomeSender": top_sender,
+        "projectedSpendINR": projected_val,
+        "totalSpendINR": enriched_aggregates.get("totalSpend"),
+        "totalIncomeINR": enriched_aggregates.get("totalCredit"),
+    }
+
     system_prompt = (
         "You are the Smart-Track-AI Personal Finance Assistant.\n"
         "Rules:\n"
-        "1. If Requested Category Fact is present, use its exact spendINR for that category.\n"
-        "2. Use Exact Aggregates (JSON) for monthly totals, allCategorySpend (which lists INR 0.0 for categories with no spend), debitTransactionCount, and forecast.projectedSpend / forecast.projectedTotal.\n"
+        "1. Always trust Explicit Facts and Requested Category Fact first.\n"
+        "2. Use Exact Aggregates (JSON) for monthly totals, allCategorySpend (which lists INR 0.0 for categories with no spend), debitTransactionCount, creditTransactionCount, and forecast.projectedSpend / forecast.projectedTotal.\n"
         "3. Debit transactions are spending; credit transactions are income/refunds and are NOT included in projectedSpend or totalSpend.\n"
         "4. Never invent numbers or attribute totalSpend to a category whose spendINR is 0.0.\n"
         "5. Be concise (2-4 sentences) and cite exact INR amounts and transaction IDs."
@@ -242,9 +292,20 @@ async def ask_insights(
     user_prompt = (
         f"Question: {payload.question}\n\n"
         f"{fact_prefix}"
+        f"Explicit Facts (JSON): {json.dumps(explicit_facts, default=str)}\n\n"
         f"Exact Aggregates (JSON):\n{json.dumps(enriched_aggregates, default=str)}\n\n"
         f"Retrieved Transactions (JSON):\n{json.dumps(compact_retrieved, default=str)}"
     )
+
+    provider, model_name = "local", "smart-track-qwen"
+    settings_obj = getattr(llm_adapter, "settings", None)
+    if settings_obj is not None and hasattr(settings_obj, "get_llm_credentials"):
+        try:
+            creds = settings_obj.get_llm_credentials()
+            if isinstance(creds, tuple) and len(creds) == 4:
+                provider, model_name = str(creds[0]), str(creds[1])
+        except Exception:
+            pass
 
     try:
         answer = await llm_adapter.generate(
@@ -254,9 +315,16 @@ async def ask_insights(
         )
     except Exception as exc:
         logger.warning("LLM generation failed in /internal/insights/ask: %r", exc)
+        provider = "fallback"
+        model_name = "aggregates-fallback"
         answer = (
             "Unable to generate an AI narrative right now. "
             f"Summary aggregates: {json.dumps(payload.aggregates, default=str)}"
         )
 
-    return InsightsAskResponse(answer=answer, citedTransactionIds=cited_ids)
+    return InsightsAskResponse(
+        answer=answer,
+        citedTransactionIds=cited_ids,
+        modelName=model_name,
+        provider=provider,
+    )

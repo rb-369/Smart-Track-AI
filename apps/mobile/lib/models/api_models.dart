@@ -340,6 +340,8 @@ class InsightItem {
     required this.narrative,
     this.citedTransactionIds = const [],
     this.period = '',
+    this.modelName = '',
+    this.provider = '',
     required this.createdAt,
   });
 
@@ -349,6 +351,8 @@ class InsightItem {
   final String narrative;
   final List<String> citedTransactionIds;
   final String period;
+  final String modelName;
+  final String provider;
   final DateTime createdAt;
 
   factory InsightItem.fromJson(Map<String, dynamic> json) {
@@ -364,6 +368,8 @@ class InsightItem {
       narrative: (json['narrative'] as String?) ?? '',
       citedTransactionIds: cited,
       period: (json['period'] as String?) ?? '',
+      modelName: (json['modelName'] as String?) ?? '',
+      provider: (json['provider'] as String?) ?? '',
       createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()) ??
           DateTime.now().toUtc(),
     );
@@ -375,9 +381,13 @@ class AskInsightResult {
     required this.insight,
     required this.answer,
     required this.citedTransactionIds,
+    this.modelName = '',
+    this.provider = '',
   });
 
   final InsightItem insight;
   final String answer;
   final List<String> citedTransactionIds;
+  final String modelName;
+  final String provider;
 }

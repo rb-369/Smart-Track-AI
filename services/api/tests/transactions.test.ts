@@ -546,4 +546,63 @@ describe("Transaction routes", () => {
 
     await app.close();
   });
+
+  it("creates a manual transaction, filters with q search, updates balance, and reverses balance on delete", async () => {
+    vi.spyOn(aiClient, "upsertRag").mockResolvedValue(undefined);
+    const app = buildApp();
+    const { accessToken, userId } = await registerUser(
+      app,
+      "manual@example.com",
+      "Manual User"
+    );
+
+    const acc = await Account.create({
+      userId,
+      bankName: "HDFC",
+      accountLast4: "9001",
+      manualBalance: 10000,
+    });
+
+    const createRes = await app.inject({
+      method: "POST",
+      url: "/api/transactions",
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: {
+        direction: "debit",
+        amount: 350,
+        merchantRaw: "Blue Tokai Coffee",
+        category: "Food & Dining",
+        note: "Morning espresso",
+        tags: ["#coffee"],
+        accountId: acc._id.toString(),
+      },
+    });
+    expect(createRes.statusCode).toBe(201);
+    const createdTxId = createRes.json().transaction.id;
+    expect(createRes.json().transaction.source).toBe("manual");
+
+    const afterCreateAcc = await Account.findById(acc._id);
+    expect(afterCreateAcc?.manualBalance).toBe(9650);
+
+    const searchRes = await app.inject({
+      method: "GET",
+      url: "/api/transactions?q=espresso",
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    expect(searchRes.statusCode).toBe(200);
+    expect(searchRes.json().transactions).toHaveLength(1);
+    expect(searchRes.json().transactions[0].id).toBe(createdTxId);
+
+    const delRes = await app.inject({
+      method: "DELETE",
+      url: `/api/transactions/${createdTxId}`,
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    expect(delRes.statusCode).toBe(200);
+
+    const afterDeleteAcc = await Account.findById(acc._id);
+    expect(afterDeleteAcc?.manualBalance).toBe(10000);
+
+    await app.close();
+  });
 });

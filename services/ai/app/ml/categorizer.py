@@ -29,12 +29,13 @@ STANDARD_CATEGORIES: list[str] = [
 ]
 
 RULE_KEYWORDS: dict[str, list[str]] = {
-    "Food & Dining": ["swiggy", "zomato", "blinkit", "zepto", "bigbasket", "chai", "cafe", "restaurant"],
-    "Transport": ["uber", "ola", "rapido", "irctc", "indian rai", "indian rail", "indian railways", "rail", "metro", "petrol", "fuel"],
-    "Utilities": ["jio", "airtel", "vi", "electricity", "bescom", "broadband", "wifi"],
-    "Shopping": ["amazon", "flipkart", "myntra", "ajio"],
+    "Food & Dining": ["swiggy", "zomato", "blinkit", "zepto", "bigbasket", "chai", "cafe", "restaurant", "dmart"],
+    "Transport": ["uber", "ola", "rapido", "irctc", "indian rai", "indian rail", "indian railways", "rail", "metro", "petrol", "fuel", "hpcl", "iocl", "bpcl", "fastag", "redbus", "makemytrip"],
+    "Utilities": ["jio", "airtel", "vi", "electricity", "bescom", "kseb", "msedcl", "tneb", "tata power", "broadband", "wifi", "indane", "bharatgas"],
+    "Shopping": ["amazon", "flipkart", "myntra", "ajio", "reliance", "nykaa", "meesho"],
     "Subscriptions": ["netflix", "spotify", "hotstar", "prime", "youtube"],
-    "Healthcare": ["pharmacy", "apollo", "practo", "hospital"],
+    "Entertainment": ["bookmyshow", "pvr", "inox", "cinema", "steam"],
+    "Healthcare": ["pharmacy", "apollo", "practo", "hospital", "medplus", "1mg", "pharmeasy", "netmeds"],
     "Income": ["salary", "refund", "cashback"],
 }
 

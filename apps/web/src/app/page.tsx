@@ -519,6 +519,113 @@ export default function OverviewPage() {
             </section>
           </div>
 
+          {/* Top Income Senders & Top Spending Merchants */}
+          {((overview.topIncomeSources?.length ?? 0) > 0 ||
+            (overview.topMerchants?.length ?? 0) > 0) && (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <section
+                aria-label="Top income senders"
+                className="rounded-2xl border p-5"
+                style={{
+                  backgroundColor: "var(--bg-surface)",
+                  borderColor: "var(--border-subtle)",
+                }}
+              >
+                <h2 className="text-sm font-semibold tracking-tight">
+                  Top Income Senders
+                </h2>
+                <p
+                  className="mb-4 text-xs"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Who sent you money in {overview.month}
+                </p>
+                {(overview.topIncomeSources?.length ?? 0) === 0 ? (
+                  <p
+                    className="py-4 text-xs"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    No incoming credits recorded for this period.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {overview.topIncomeSources!.map((item) => (
+                      <div
+                        key={item.merchant}
+                        className="flex items-center justify-between text-xs"
+                      >
+                        <div>
+                          <span className="font-medium">{item.merchant}</span>
+                          <span
+                            className="ml-2"
+                            style={{ color: "var(--text-secondary)" }}
+                          >
+                            ({item.count} {item.count === 1 ? "txn" : "txns"})
+                          </span>
+                        </div>
+                        <span
+                          className="tabular-nums font-semibold"
+                          style={{ color: "var(--semantic-credit)" }}
+                        >
+                          +{formatCurrency(item.amount, currency)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section
+                aria-label="Top spending merchants"
+                className="rounded-2xl border p-5"
+                style={{
+                  backgroundColor: "var(--bg-surface)",
+                  borderColor: "var(--border-subtle)",
+                }}
+              >
+                <h2 className="text-sm font-semibold tracking-tight">
+                  Top Spending Merchants
+                </h2>
+                <p
+                  className="mb-4 text-xs"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Highest debit spend in {overview.month}
+                </p>
+                {(overview.topMerchants?.length ?? 0) === 0 ? (
+                  <p
+                    className="py-4 text-xs"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    No merchant spend recorded for this period.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {overview.topMerchants!.map((item) => (
+                      <div
+                        key={item.merchant}
+                        className="flex items-center justify-between text-xs"
+                      >
+                        <div>
+                          <span className="font-medium">{item.merchant}</span>
+                          <span
+                            className="ml-2"
+                            style={{ color: "var(--text-secondary)" }}
+                          >
+                            ({item.count} {item.count === 1 ? "txn" : "txns"})
+                          </span>
+                        </div>
+                        <span className="tabular-nums font-semibold">
+                          -{formatCurrency(item.amount, currency)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+
           {/* Recent Transactions */}
           <section
             aria-label="Recent transactions"

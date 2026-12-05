@@ -27,6 +27,12 @@ const logoutSchema = z.object({
   refreshToken: z.string().min(1).optional(),
 });
 
+const updateMeSchema = z.object({
+  name: z.string().trim().min(1).optional(),
+  currency: z.string().trim().min(1).optional(),
+  monthlyBudget: z.number().finite().min(0).optional(),
+});
+
 interface RefreshTokenPayload {
   sub: string;
   type: "refresh";
@@ -66,6 +72,7 @@ function serializeUser(user: UserDocument) {
     email: user.email,
     name: user.name,
     currency: user.currency,
+    monthlyBudget: user.monthlyBudget ?? 0,
   };
 }
 
@@ -270,6 +277,37 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: [authMiddleware] },
     async (request: FastifyRequest, reply: FastifyReply) => {
       const user = await User.findById(request.userId);
+      if (!user) {
+        return reply.code(404).send({ error: "User not found" });
+      }
+
+      return reply.code(200).send({
+        user: serializeUser(user),
+      });
+    }
+  );
+
+  app.patch(
+    "/me",
+    { preHandler: [authMiddleware] },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const parsed = updateMeSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return sendValidationError(reply, parsed.error);
+      }
+
+      const updates: Record<string, unknown> = {};
+      if (parsed.data.name !== undefined) updates.name = parsed.data.name;
+      if (parsed.data.currency !== undefined) updates.currency = parsed.data.currency;
+      if (parsed.data.monthlyBudget !== undefined) {
+        updates.monthlyBudget = parsed.data.monthlyBudget;
+      }
+
+      const user = await User.findByIdAndUpdate(
+        request.userId,
+        { $set: updates },
+        { returnDocument: "after" }
+      );
       if (!user) {
         return reply.code(404).send({ error: "User not found" });
       }
