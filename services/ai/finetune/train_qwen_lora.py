@@ -109,19 +109,20 @@ def train(
         tokenizer.pad_token = tokenizer.eos_token
     tokenizer.padding_side = "right"
 
+    import transformers
+
+    transformers_major = int(transformers.__version__.split(".")[0])
+    dtype_key = "dtype" if transformers_major >= 5 else "torch_dtype"
+
     model = AutoModelForCausalLM.from_pretrained(
         base_model,
         quantization_config=bnb_config,
-        torch_dtype=compute_dtype,
         device_map="auto",
         trust_remote_code=True,
+        **{dtype_key: compute_dtype},
     )
     model.config.use_cache = False
     model = prepare_model_for_kbit_training(model)
-    if not use_bf16:
-        for param in model.parameters():
-            if param.dtype == torch.bfloat16:
-                param.data = param.data.to(torch.float16)
 
     lora_config = LoraConfig(
         r=lora_r,
@@ -140,6 +141,15 @@ def train(
         ],
     )
     model = get_peft_model(model, lora_config)
+    if not use_bf16:
+        for param in model.parameters():
+            if param.requires_grad:
+                param.data = param.data.to(torch.float32)
+            elif param.dtype == torch.bfloat16:
+                param.data = param.data.to(torch.float16)
+        for buf in model.buffers():
+            if buf.dtype == torch.bfloat16:
+                buf.data = buf.data.to(torch.float16)
 
     data_files: dict[str, str] = {"train": str(train_path)}
     has_val = val_path.exists()
@@ -209,9 +219,9 @@ def train(
         merged_dir.mkdir(parents=True, exist_ok=True)
         base_fp16 = AutoModelForCausalLM.from_pretrained(
             base_model,
-            torch_dtype=torch.float16,
             device_map="auto",
             trust_remote_code=True,
+            **{dtype_key: torch.float16},
         )
         merged_model = PeftModel.from_pretrained(base_fp16, str(adapter_dir))
         merged_model = merged_model.merge_and_unload()
