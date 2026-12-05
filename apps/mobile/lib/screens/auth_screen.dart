@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/api_client.dart';
 import '../theme/app_theme.dart';
+import '../widgets/brand_logo.dart';
 import '../widgets/server_url_dialog.dart';
 
 /// Clean Login / Register screen styled with Crisp Editorial Fintech tokens.
@@ -112,19 +113,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 children: [
                   Row(
                     children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: colors.accentPrimary,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(
-                          Icons.account_balance_wallet_outlined,
-                          color: Colors.white,
-                          size: 20,
-                        ),
-                      ),
+                      const BrandLogo(size: 40),
                       const SizedBox(width: AppSpacing.md),
                       Expanded(
                         child: Column(

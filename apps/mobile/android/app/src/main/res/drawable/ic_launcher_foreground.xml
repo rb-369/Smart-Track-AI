@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle editorial ledger baseline -->
+    <path
+        android:pathData="M30,74 L78,74"
+        android:strokeWidth="4.5"
+        android:strokeColor="#5B8DEF"
+        android:strokeLineCap="round" />
+    <!-- Crisp upward spend/insight trend line -->
+    <path
+        android:pathData="M32,64 L47,48 L59,57 L75,36"
+        android:strokeWidth="6.5"
+        android:strokeColor="#F7F6F2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Emerald live-sync node -->
+    <path
+        android:fillColor="#22C58B"
+        android:pathData="M75,36m-5.5,0a5.5,5.5 0,1 1,11 0a5.5,5.5 0,1 1,-11 0" />
+</vector>
