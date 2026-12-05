@@ -158,20 +158,226 @@ async def run_analytics(payload: AnalyticsRunRequest) -> AnalyticsRunResponse:
     )
 
 
+def _format_num_variants(val: float | int) -> list[str]:
+    num = float(val)
+    variants = [f"{num:.2f}", f"{num:,.2f}", f"{num:g}", f"{num:,.0f}"]
+    if num.is_integer():
+        variants.extend([str(int(num)), f"{int(num):,}"])
+    return list(dict.fromkeys(variants))
+
+
+def _resolve_ledger_fact_answer(
+    question: str,
+    aggregates: dict[str, Any],
+    month_txs: list[dict[str, Any]],
+) -> tuple[str | None, list[list[str]], list[str]]:
+    """Compute a deterministic verified answer for factual ledger questions."""
+    q = question.lower()
+    month_label = str(aggregates.get("month") or "this month")
+    total_spend = float(aggregates.get("totalSpend") or 0.0)
+    total_credit = float(aggregates.get("totalCredit") or 0.0)
+    breakdown = aggregates.get("categoryBreakdown") or []
+    top_income = aggregates.get("topIncomeSources") or []
+    top_merchants = aggregates.get("topMerchants") or []
+    subscriptions = aggregates.get("subscriptions") or []
+    forecast = aggregates.get("forecast") or {}
+    projected_val = (
+        forecast.get("projectedSpend")
+        if isinstance(forecast, dict) and forecast.get("projectedSpend") is not None
+        else forecast.get("projectedTotal")
+        if isinstance(forecast, dict)
+        else None
+    )
+
+    debit_txs = [tx for tx in month_txs if str(tx.get("direction") or "") == "debit"]
+    credit_txs = [tx for tx in month_txs if str(tx.get("direction") or "") == "credit"]
+    debit_count = aggregates.get("debitTransactionCount")
+    if debit_count is None:
+        debit_count = (
+            sum(int(row.get("count") or 0) for row in breakdown if isinstance(row, dict))
+            if breakdown
+            else len(debit_txs)
+        )
+    debit_count = int(debit_count or 0)
+    credit_count = len(credit_txs)
+
+    # 1. Specific category query (e.g. "How much did I spend on Healthcare?")
+    all_cat_spend: dict[str, float] = aggregates.get("allCategorySpend") or {}
+    for cat, amt in all_cat_spend.items():
+        if cat.lower() in q or any(
+            part in q for part in cat.lower().split() if len(part) >= 4
+        ):
+            amt_f = float(amt or 0.0)
+            req = [_format_num_variants(amt_f)]
+            forbidden = (
+                [
+                    f"{total_spend:.2f} on {cat.lower()}",
+                    f"{int(total_spend)} on {cat.lower()}",
+                    f"{total_spend:g} on {cat.lower()}",
+                ]
+                if amt_f == 0.0 and total_spend > 0
+                else []
+            )
+            return (
+                f"You spent INR {amt_f:.2f} on {cat} in {month_label}.",
+                req,
+                forbidden,
+            )
+
+    # 2. Top spending category
+    if "category" in q and any(
+        k in q for k in ("top", "most", "highest", "biggest", "largest")
+    ):
+        if isinstance(breakdown, list) and breakdown and isinstance(breakdown[0], dict):
+            top_cat = str(breakdown[0].get("category") or "Uncategorized")
+            top_amt = float(breakdown[0].get("amount") or 0.0)
+            top_cnt = int(breakdown[0].get("count") or 0)
+            return (
+                f"Your top spending category in {month_label} is {top_cat} with INR {top_amt:.2f} across {top_cnt} debit transaction(s).",
+                [[top_cat], _format_num_variants(top_amt)],
+                [],
+            )
+        return (
+            f"You have no debit spending recorded in {month_label} yet (INR 0.00).",
+            [_format_num_variants(0.0)],
+            [],
+        )
+
+    # 3. Projected spend / forecast
+    if any(k in q for k in ("projected", "forecast", "estimate", "estimated", "run rate")):
+        if projected_val is not None:
+            proj_f = float(projected_val)
+            cur_f = float(forecast.get("currentSpend") or total_spend)
+            days_el = forecast.get("daysElapsed")
+            days_mo = forecast.get("daysInMonth")
+            pace = (
+                f" based on INR {cur_f:.2f} spent over {days_el} of {days_mo} days"
+                if days_el and days_mo
+                else f" based on current debit spend of INR {cur_f:.2f}"
+            )
+            return (
+                f"Your projected spend for {month_label} is INR {proj_f:.2f},{pace} (credits/income excluded).",
+                [_format_num_variants(proj_f)],
+                ["includes both debit and credit", "both debit and credit"],
+            )
+
+    # 4. Who sent me money / income / credits
+    if any(k in q for k in ("who sent", "sent me", "income", "credit", "received", "sender", "payer")):
+        if total_credit > 0:
+            if isinstance(top_income, list) and top_income and isinstance(top_income[0], dict):
+                parts = [
+                    f"{row.get('merchant')} (INR {float(row.get('amount') or 0.0):.2f})"
+                    for row in top_income[:5]
+                    if isinstance(row, dict)
+                ]
+                return (
+                    f"In {month_label}, you received INR {total_credit:.2f} in total credits from: {', '.join(parts)}.",
+                    [_format_num_variants(total_credit), [str(top_income[0].get("merchant") or "")]],
+                    [],
+                )
+            return (
+                f"In {month_label}, you received INR {total_credit:.2f} in total credits.",
+                [_format_num_variants(total_credit)],
+                [],
+            )
+        return (
+            f"No incoming credits or money transfers were recorded in {month_label} (total income: INR 0.00).",
+            [_format_num_variants(0.0)],
+            [],
+        )
+
+    # 5. Recurring charges / subscriptions
+    if any(k in q for k in ("recurring", "subscription", "subscriptions", "autopay", "repeat")):
+        if isinstance(subscriptions, list) and subscriptions:
+            parts = [
+                f"{sub.get('merchant')} (~INR {float(sub.get('typicalAmount') or 0.0):.2f}, {sub.get('cadence', 'monthly')})"
+                for sub in subscriptions[:5]
+                if isinstance(sub, dict)
+            ]
+            return (
+                f"Detected {len(subscriptions)} recurring charge(s): {', '.join(parts)}.",
+                [[str(subscriptions[0].get("merchant") or "")]],
+                [],
+            )
+        return (
+            "No recurring charges or subscriptions have been detected in your transaction history yet.",
+            [["no recurring", "0", "none"]],
+            [],
+        )
+
+    # 6. Transaction count
+    if "how many" in q and "transaction" in q:
+        return (
+            f"In {month_label}, you had {debit_count} debit transaction(s) totaling INR {total_spend:.2f} and {credit_count} credit transaction(s) totaling INR {total_credit:.2f}.",
+            [[str(debit_count)]],
+            [],
+        )
+
+    # 7. Spending jump / comparison / total spend (only when asking about overall/monthly total, not a specific merchant)
+    if any(
+        k in q
+        for k in (
+            "jump",
+            "compare",
+            "previous month",
+            "total spend",
+            "how much did i spend this month",
+            "how much did i spend in total",
+            "how much did i spend overall",
+        )
+    ):
+        prev = aggregates.get("previousMonth") or {}
+        prev_spend = float(prev.get("totalSpend") or 0.0) if isinstance(prev, dict) else 0.0
+        prev_month = prev.get("month") if isinstance(prev, dict) else None
+        top_m = (
+            f" Top merchant: {top_merchants[0].get('merchant')} (INR {float(top_merchants[0].get('amount') or 0.0):.2f})."
+            if isinstance(top_merchants, list) and top_merchants and isinstance(top_merchants[0], dict)
+            else ""
+        )
+        comp = (
+            f" compared to INR {prev_spend:.2f} in {prev_month}"
+            if prev_month
+            else ""
+        )
+        return (
+            f"Your total debit spend in {month_label} is INR {total_spend:.2f}{comp}.{top_m}",
+            [_format_num_variants(total_spend)],
+            [],
+        )
+
+    return None, [], []
+
+
+def _llm_matches_facts(
+    answer: str,
+    required_groups: list[list[str]],
+    forbidden_tokens: list[str],
+) -> bool:
+    lower = answer.lower()
+    for group in required_groups:
+        non_empty = [tok.lower() for tok in group if tok]
+        if non_empty and not any(tok in lower for tok in non_empty):
+            return False
+    for forbidden in forbidden_tokens:
+        if forbidden and forbidden.lower() in lower:
+            return False
+    return True
+
+
 @router.post("/insights/ask", response_model=InsightsAskResponse)
 async def ask_insights(
     payload: InsightsAskRequest,
     rag_store: QdrantRAGStore = Depends(get_rag_store),
     llm_adapter: LLMAdapter = Depends(get_llm_adapter),
 ) -> InsightsAskResponse:
-    retrieved: list[dict[str, Any]] = []
-    try:
-        retrieved = rag_store.search(payload.userId, payload.question, limit=8)
-    except Exception:
-        retrieved = []
-
     target_month = str(payload.aggregates.get("month") or "").strip()
-    if not retrieved and payload.transactions:
+    q_lower = payload.question.lower()
+    wants_all_time = any(
+        k in q_lower for k in ("all time", "overall", "last month", "previous month")
+    )
+
+    month_txs: list[dict[str, Any]] = []
+    if payload.transactions:
         month_txs = (
             [
                 tx
@@ -179,9 +385,29 @@ async def ask_insights(
                 if str(tx.get("occurredAt") or "").startswith(target_month)
             ]
             if target_month
-            else []
+            else list(payload.transactions)
         )
-        candidates = month_txs if month_txs else payload.transactions
+
+    retrieved: list[dict[str, Any]] = []
+    try:
+        retrieved = rag_store.search(payload.userId, payload.question, limit=8)
+    except Exception:
+        retrieved = []
+
+    if retrieved and target_month and payload.transactions and not wants_all_time:
+        month_ids = {
+            str(tx.get("transactionId") or tx.get("_id") or tx.get("id") or "")
+            for tx in month_txs
+        }
+        month_ids.discard("")
+        retrieved = [
+            item
+            for item in retrieved
+            if str(item.get("transactionId") or "") in month_ids
+        ]
+
+    if not retrieved and payload.transactions:
+        candidates = month_txs if (month_txs and not wants_all_time) else payload.transactions
         for tx in candidates[:8]:
             tx_id = str(
                 tx.get("transactionId") or tx.get("_id") or tx.get("id") or ""
@@ -218,6 +444,10 @@ async def ask_insights(
         enriched_aggregates["forecast"] = forecast_monthly_expense(
             payload.transactions
         )
+    if "subscriptions" not in enriched_aggregates and payload.transactions:
+        enriched_aggregates["subscriptions"] = detect_subscriptions(
+            payload.transactions
+        )
     if "totalTransactionCount" not in enriched_aggregates and payload.transactions:
         enriched_aggregates["totalTransactionCount"] = len(payload.transactions)
 
@@ -229,7 +459,6 @@ async def ask_insights(
             category_totals[str(row["category"])] = float(row.get("amount") or 0.0)
     enriched_aggregates["allCategorySpend"] = category_totals
 
-    q_lower = payload.question.lower()
     matched_category_fact: dict[str, Any] | None = None
     for cat, amt in category_totals.items():
         if cat.lower() in q_lower or any(
@@ -275,11 +504,17 @@ async def ask_insights(
         "totalIncomeINR": enriched_aggregates.get("totalCredit"),
     }
 
+    verified_answer, required_groups, forbidden_tokens = _resolve_ledger_fact_answer(
+        payload.question,
+        enriched_aggregates,
+        month_txs,
+    )
+
     system_prompt = (
         "You are the Smart-Track-AI Personal Finance Assistant.\n"
         "Rules:\n"
-        "1. Always trust Explicit Facts and Requested Category Fact first.\n"
-        "2. Use Exact Aggregates (JSON) for monthly totals, allCategorySpend (which lists INR 0.0 for categories with no spend), debitTransactionCount, creditTransactionCount, and forecast.projectedSpend / forecast.projectedTotal.\n"
+        "1. Always trust Verified Ledger Fact, Explicit Facts, and Requested Category Fact first.\n"
+        "2. Use Exact Aggregates (JSON) for monthly totals, allCategorySpend (which lists INR 0.0 for categories with no spend), debitTransactionCount, and forecast.projectedSpend / forecast.projectedTotal.\n"
         "3. Debit transactions are spending; credit transactions are income/refunds and are NOT included in projectedSpend or totalSpend.\n"
         "4. Never invent numbers or attribute totalSpend to a category whose spendINR is 0.0.\n"
         "5. Be concise (2-4 sentences) and cite exact INR amounts and transaction IDs."
@@ -289,8 +524,14 @@ async def ask_insights(
         if matched_category_fact is not None
         else ""
     )
+    verified_prefix = (
+        f"Verified Ledger Fact (MUST match these exact numbers and facts): {verified_answer}\n\n"
+        if verified_answer
+        else ""
+    )
     user_prompt = (
         f"Question: {payload.question}\n\n"
+        f"{verified_prefix}"
         f"{fact_prefix}"
         f"Explicit Facts (JSON): {json.dumps(explicit_facts, default=str)}\n\n"
         f"Exact Aggregates (JSON):\n{json.dumps(enriched_aggregates, default=str)}\n\n"
@@ -313,14 +554,24 @@ async def ask_insights(
             user_prompt=user_prompt,
             json_mode=False,
         )
+        if verified_answer and not _llm_matches_facts(
+            answer, required_groups, forbidden_tokens
+        ):
+            logger.info(
+                "LLM answer contradicted verified ledger facts; substituting verified answer."
+            )
+            answer = verified_answer
     except Exception as exc:
         logger.warning("LLM generation failed in /internal/insights/ask: %r", exc)
-        provider = "fallback"
-        model_name = "aggregates-fallback"
-        answer = (
-            "Unable to generate an AI narrative right now. "
-            f"Summary aggregates: {json.dumps(payload.aggregates, default=str)}"
-        )
+        if verified_answer:
+            answer = verified_answer
+        else:
+            provider = "fallback"
+            model_name = "aggregates-fallback"
+            answer = (
+                "Unable to generate an AI narrative right now. "
+                f"Summary aggregates: {json.dumps(payload.aggregates, default=str)}"
+            )
 
     return InsightsAskResponse(
         answer=answer,

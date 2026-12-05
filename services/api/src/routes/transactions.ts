@@ -131,6 +131,36 @@ async function resolveAccountId(
   }
 }
 
+async function recategorizeUncategorizedForUser(userId: string): Promise<number> {
+  const uncategorized = await Transaction.find({
+    userId,
+    category: "Uncategorized",
+  }).limit(50);
+  if (uncategorized.length === 0) {
+    return 0;
+  }
+
+  let updated = 0;
+  for (const tx of uncategorized) {
+    const catRes = await aiClient.categorize({
+      userId,
+      merchantRaw: tx.merchantRaw,
+      merchantNormalized: tx.merchantNormalized,
+      amount: tx.amount,
+      direction: tx.direction,
+    });
+    if (catRes?.category && catRes.category !== "Uncategorized") {
+      tx.category = catRes.category;
+      tx.categoryConfidence = catRes.categoryConfidence;
+      tx.categorySource = catRes.categorySource;
+      await tx.save();
+      await aiClient.upsertRag(userId, serializeTransaction(tx));
+      updated += 1;
+    }
+  }
+  return updated;
+}
+
 function serializeTransaction(tx: TransactionDocument) {
   return {
     id: tx._id.toString(),
@@ -279,11 +309,19 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
       await aiClient.upsertRag(userId, serialized);
     }
 
+    await recategorizeUncategorizedForUser(userId);
+
     return reply.code(200).send({
       syncedCount: syncedTransactions.length,
       skippedDuplicates,
       transactions: syncedTransactions,
     });
+  });
+
+  app.post("/recategorize", async (request: FastifyRequest, reply: FastifyReply) => {
+    const userId = request.userId!;
+    const updatedCount = await recategorizeUncategorizedForUser(userId);
+    return reply.code(200).send({ updatedCount });
   });
 
   app.get("/", async (request: FastifyRequest, reply: FastifyReply) => {

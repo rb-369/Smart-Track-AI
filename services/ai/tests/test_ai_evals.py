@@ -86,3 +86,58 @@ def test_rag_eval_assertions_catch_hallucinations() -> None:
         zero_case, "You spent INR 1000.0 on Healthcare this month."
     )
     assert not ok_zero_bad
+
+
+@pytest.mark.asyncio
+async def test_ask_insights_overrides_hallucinated_llm_numbers() -> None:
+    llm = _CapturingLLM(
+        canned_answers={
+            "projected": "The projected spend is 19.7 INR and includes both debit and credit.",
+        }
+    )
+    req = InsightsAskRequest(
+        userId="u1",
+        question="Projected spend this month?",
+        aggregates=SAMPLE_AGGREGATES,
+        transactions=SAMPLE_TRANSACTIONS,
+    )
+    res = await ask_insights(req, rag_store=_EmptyRagStore(), llm_adapter=llm)  # type: ignore[arg-type]
+    assert "6200" in res.answer
+    assert "includes both debit and credit" not in res.answer.lower()
+
+
+@pytest.mark.asyncio
+async def test_ask_insights_filters_citations_to_target_month() -> None:
+    class _CrossMonthRagStore:
+        def search(self, user_id: str, query: str, limit: int = 8):
+            return [
+                {
+                    "transactionId": "tx_old_nov",
+                    "textSummary": "Old November tx",
+                    "amount": 999.0,
+                    "merchantNormalized": "OldShop",
+                    "category": "Shopping",
+                },
+                {
+                    "transactionId": "tx_eval_01",
+                    "textSummary": "Swiggy lunch",
+                    "amount": 1000.0,
+                    "merchantNormalized": "Swiggy",
+                    "category": "Food & Dining",
+                },
+            ]
+
+    llm = _CapturingLLM(
+        canned_answers={
+            "top spending": "Your top spending category in 2026-12 is Food & Dining with INR 1000.00.",
+        }
+    )
+    req = InsightsAskRequest(
+        userId="u1",
+        question="Top spending category?",
+        aggregates=SAMPLE_AGGREGATES,
+        transactions=SAMPLE_TRANSACTIONS,
+    )
+    res = await ask_insights(req, rag_store=_CrossMonthRagStore(), llm_adapter=llm)  # type: ignore[arg-type]
+    assert "tx_eval_01" in res.citedTransactionIds
+    assert "tx_old_nov" not in res.citedTransactionIds
