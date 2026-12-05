@@ -235,6 +235,29 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
         throw err;
       }
 
+      if (accountId) {
+        if (typeof item.rawSmsBalance === "number") {
+          await Account.updateOne(
+            { _id: accountId, userId },
+            {
+              $set: {
+                manualBalance: item.rawSmsBalance,
+                lastBalanceUpdatedAt: new Date(),
+              },
+            }
+          );
+        } else {
+          const delta = item.direction === "credit" ? item.amount : -item.amount;
+          await Account.updateOne(
+            { _id: accountId, userId },
+            {
+              $inc: { manualBalance: delta },
+              $set: { lastBalanceUpdatedAt: new Date() },
+            }
+          );
+        }
+      }
+
       const serialized = serializeTransaction(tx);
       syncedTransactions.push(serialized);
       await aiClient.upsertRag(userId, serialized);

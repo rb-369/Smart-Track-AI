@@ -70,6 +70,12 @@ export interface ForecastInfo {
   method?: string;
 }
 
+export interface MerchantAggregateItem {
+  merchant: string;
+  amount: number;
+  count: number;
+}
+
 export interface OverviewResponse {
   month: string;
   totalSpend: number;
@@ -77,6 +83,8 @@ export interface OverviewResponse {
   needsContextCount: number;
   categoryBreakdown: CategoryBreakdownItem[];
   dailySeries: DailySeriesItem[];
+  topMerchants?: MerchantAggregateItem[];
+  topIncomeSources?: MerchantAggregateItem[];
   forecast: ForecastInfo;
   anomalies: unknown[];
   subscriptions: unknown[];

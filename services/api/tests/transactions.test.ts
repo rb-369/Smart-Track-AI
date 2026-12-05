@@ -180,7 +180,7 @@ describe("Transaction routes", () => {
     await app.close();
   });
 
-  it("auto-creates account and preserves existing manualBalance on subsequent syncs", async () => {
+  it("auto-creates account and updates balance from rawSmsBalance or credit/debit delta without double-counting duplicates", async () => {
     vi.spyOn(aiClient, "categorize").mockResolvedValue({
       category: "Utilities",
       categorySource: "rule",
@@ -219,6 +219,15 @@ describe("Transaction routes", () => {
             bankName: "IOB",
             accountLast4: "XX52",
           },
+          {
+            direction: "credit",
+            amount: 2500,
+            merchantRaw: "rahul@okicici",
+            refId: "REF-IN-1",
+            occurredAt: "2026-05-11T11:00:00.000Z",
+            bankName: "IOB",
+            accountLast4: "XX52",
+          },
         ],
       },
     });
@@ -229,7 +238,30 @@ describe("Transaction routes", () => {
     );
 
     const refreshedAccount = await Account.findById(existingAccount._id);
-    expect(refreshedAccount?.manualBalance).toBe(50000);
+    expect(refreshedAccount?.manualBalance).toBe(14500);
+
+    // Re-syncing the same transactions must not double-apply the balance delta
+    const dupRes = await app.inject({
+      method: "POST",
+      url: "/api/transactions/sync",
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: {
+        transactions: [
+          {
+            direction: "credit",
+            amount: 2500,
+            merchantRaw: "rahul@okicici",
+            refId: "REF-IN-1",
+            occurredAt: "2026-05-11T11:00:00.000Z",
+            bankName: "IOB",
+            accountLast4: "XX52",
+          },
+        ],
+      },
+    });
+    expect(dupRes.json().skippedDuplicates).toBe(1);
+    const afterDup = await Account.findById(existingAccount._id);
+    expect(afterDup?.manualBalance).toBe(14500);
 
     await app.close();
   });

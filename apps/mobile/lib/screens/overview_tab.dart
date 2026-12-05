@@ -153,6 +153,19 @@ class _OverviewTabState extends State<OverviewTab> {
             overview: overview,
             paceRatio: paceRatio,
           ),
+          const SizedBox(height: AppSpacing.md),
+          _NetCashflowCard(overview: overview),
+          if (overview.dailySeries.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xl),
+            Text(
+              'Daily Spend & Income',
+              style: textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _DailySeriesCard(series: overview.dailySeries),
+          ],
           const SizedBox(height: AppSpacing.xl),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -236,6 +249,34 @@ class _OverviewTabState extends State<OverviewTab> {
                 ),
               ),
             ),
+          if (overview.topIncomeSources.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xl),
+            Text(
+              'Top Income Senders',
+              style: textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _MerchantAggregateCard(
+              items: overview.topIncomeSources,
+              isCredit: true,
+            ),
+          ],
+          if (overview.topMerchants.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xl),
+            Text(
+              'Top Spending Merchants',
+              style: textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _MerchantAggregateCard(
+              items: overview.topMerchants,
+              isCredit: false,
+            ),
+          ],
         ],
       ),
     );
@@ -291,6 +332,288 @@ class _OverviewTabState extends State<OverviewTab> {
         ),
       ],
     ];
+  }
+}
+
+class _NetCashflowCard extends StatelessWidget {
+  const _NetCashflowCard({required this.overview});
+
+  final OverviewData overview;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final textTheme = Theme.of(context).textTheme;
+    final net = overview.totalCredit - overview.totalSpend;
+    final savingsRate = overview.totalCredit > 0
+        ? ((net / overview.totalCredit) * 100).clamp(-999.0, 100.0).round()
+        : null;
+    final netColor = net >= 0 ? colors.semanticCredit : colors.semanticDebit;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Income',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    formatSignedInr(overview.totalCredit, isDebit: false),
+                    style: AppTheme.monoStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: colors.semanticCredit,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Net Cashflow',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    formatSignedInr(net.abs(), isDebit: net < 0),
+                    style: AppTheme.monoStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: netColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (savingsRate != null)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: netColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '$savingsRate% saved',
+                  style: AppTheme.monoStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: netColor,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DailySeriesCard extends StatelessWidget {
+  const _DailySeriesCard({required this.series});
+
+  final List<DailySeriesPoint> series;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final recent = series.length > 10 ? series.sublist(series.length - 10) : series;
+    var maxVal = 1.0;
+    for (final pt in recent) {
+      if (pt.debit > maxVal) maxVal = pt.debit;
+      if (pt.credit > maxVal) maxVal = pt.credit;
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          children: [
+            SizedBox(
+              height: 112,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (final pt in recent)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Flexible(
+                                    child: Container(
+                                      width: 8,
+                                      height: ((pt.debit / maxVal) * 84)
+                                          .clamp(pt.debit > 0 ? 4.0 : 0.0, 84.0),
+                                      decoration: BoxDecoration(
+                                        color: colors.accentPrimary,
+                                        borderRadius: BorderRadius.circular(3),
+                                      ),
+                                    ),
+                                  ),
+                                  if (pt.credit > 0) ...[
+                                    const SizedBox(width: 2),
+                                    Flexible(
+                                      child: Container(
+                                        width: 8,
+                                        height: ((pt.credit / maxVal) * 84)
+                                            .clamp(4.0, 84.0),
+                                        decoration: BoxDecoration(
+                                          color: colors.semanticCredit,
+                                          borderRadius: BorderRadius.circular(3),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              pt.date.length >= 10
+                                  ? pt.date.substring(8, 10)
+                                  : pt.date,
+                              style: AppTheme.monoStyle(
+                                fontSize: 10,
+                                color: colors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                _LegendDot(color: colors.accentPrimary, label: 'Spend'),
+                const SizedBox(width: AppSpacing.md),
+                _LegendDot(color: colors.semanticCredit, label: 'Income'),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LegendDot extends StatelessWidget {
+  const _LegendDot({required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: textTheme.labelSmall?.copyWith(
+            color: context.appColors.textSecondary,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MerchantAggregateCard extends StatelessWidget {
+  const _MerchantAggregateCard({
+    required this.items,
+    required this.isCredit,
+  });
+
+  final List<MerchantAggregate> items;
+  final bool isCredit;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Card(
+      child: Column(
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const Divider(),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.md,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          items[i].merchant,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          '${items[i].count} ${items[i].count == 1 ? 'txn' : 'txns'}',
+                          style: AppTheme.monoStyle(
+                            fontSize: 11,
+                            color: colors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    formatSignedInr(items[i].amount, isDebit: !isCredit),
+                    style: AppTheme.monoStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: isCredit
+                          ? colors.semanticCredit
+                          : colors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 

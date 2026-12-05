@@ -120,8 +120,10 @@ abstract final class BankSmsParser {
   );
 
   static final RegExp _creditPrimaryPattern = RegExp(
-    r'\b(credited\s+(?:to|with)|is\s+credited|acct?\s+[\w*X]+\s+credited|'
-    r'a/c\s+[\w*X]+\s+credited|received\s+(?:rs\.?|inr|₹)|deposited\s+in)\b',
+    r'\b(credited\s+(?:to|with|by|for)|is\s+credited|has\s+been\s+credited|'
+    r'acct?\s+[\w*X]+\s+credited|a/c\s+[\w*X]+\s+credited|'
+    r'(?:amt|amount|money)\s+received|received\s+(?:rs\.?|inr|₹)|'
+    r'deposited\s+(?:in|to)|cr\.?\s+to)\b',
     caseSensitive: false,
   );
 
@@ -320,9 +322,9 @@ abstract final class BankSmsParser {
   }
 
   static String _extractMerchant(String text, String direction) {
-    // 1. IOB style: "for payee <merchant> for Rs."
+    // 1. IOB / generic style: "for payee <merchant> for Rs." or "by payer <sender>"
     final payeeMatch = RegExp(
-      r'\bfor\s+payee\s+([^\s,;]+(?:\s+[^\s,;]+)*?)\s+for\s+(?:rs\.?|inr|₹)',
+      r'\b(?:for\s+payee|by\s+payer|from\s+payer)\s+([^\s,;]+(?:\s+[^\s,;]+)*?)(?=\s+(?:for|on|ref|utr|upi|if\s+not)\b|[.,;]|$)',
       caseSensitive: false,
     ).firstMatch(text);
     if (payeeMatch != null) {
@@ -355,23 +357,51 @@ abstract final class BankSmsParser {
       return vpaMatch.group(1)!.trim();
     }
 
-    // 5. Generic "trf to / to / at / from <merchant>"
-    final prepPattern = direction == 'credit'
-        ? RegExp(
-            r'\bfrom\s+([A-Za-z0-9@._&\-\s]{2,40}?)(?=\s+(?:on|ref|utr|upi|info|avl|avail|if\s+not)\b|[.,;]|$)',
-            caseSensitive: false,
-          )
-        : RegExp(
-            r'\b(?:trf\s+to|paid\s+to|to|at)\s+([A-Za-z0-9@._&\-\s]{2,40}?)(?=\s+(?:on|ref|utr|upi|info|avl|avail|if\s+not|from\s+a/c)\b|[.,;]|$)',
-            caseSensitive: false,
-          );
-    final prepMatch = prepPattern.firstMatch(text);
-    if (prepMatch != null) {
-      final candidate = prepMatch.group(1)!.trim();
-      if (!RegExp(r'^(?:your|a/c|acct|hdfc|sbi|icici|axis)', caseSensitive: false)
-          .hasMatch(candidate)) {
-        return candidate;
+    // 5. Generic "trf to / to / at / from / by <merchant>"
+    if (direction == 'credit') {
+      final fromMatch = RegExp(
+        r'\bfrom\s+([A-Za-z0-9@._&\-\s]{2,40}?)(?=\s+(?:on|ref|utr|upi|info|avl|avail|if\s+not|for\s+(?:rs\.?|inr|₹))\b|[.,;]|$)',
+        caseSensitive: false,
+      ).firstMatch(text);
+      if (fromMatch != null) {
+        final candidate = fromMatch.group(1)!.trim();
+        if (!RegExp(r'^(?:your|a/c|acct|hdfc|sbi|icici|axis|rs\.?|inr)', caseSensitive: false)
+            .hasMatch(candidate)) {
+          return candidate;
+        }
       }
+      final byMatch = RegExp(
+        r'\bby\s+([A-Za-z0-9@._&\-\s]{2,40}?)(?=\s+(?:on|ref|utr|upi|info|avl|avail|if\s+not|for\s+(?:rs\.?|inr|₹))\b|[.,;]|$)',
+        caseSensitive: false,
+      ).firstMatch(text);
+      if (byMatch != null) {
+        final candidate = byMatch.group(1)!.trim();
+        if (!RegExp(r'^(?:your|a/c|acct|hdfc|sbi|icici|axis|rs\.?|inr|transfer)', caseSensitive: false)
+            .hasMatch(candidate)) {
+          return candidate;
+        }
+      }
+    } else {
+      final prepMatch = RegExp(
+        r'\b(?:trf\s+to|paid\s+to|to|at)\s+([A-Za-z0-9@._&\-\s]{2,40}?)(?=\s+(?:on|ref|utr|upi|info|avl|avail|if\s+not|from\s+a/c)\b|[.,;]|$)',
+        caseSensitive: false,
+      ).firstMatch(text);
+      if (prepMatch != null) {
+        final candidate = prepMatch.group(1)!.trim();
+        if (!RegExp(r'^(?:your|a/c|acct|hdfc|sbi|icici|axis)', caseSensitive: false)
+            .hasMatch(candidate)) {
+          return candidate;
+        }
+      }
+    }
+
+    // 6. Bare UPI VPA fallback (e.g. rahul@okicici or 987xxxxx@ybl)
+    final bareVpa = RegExp(
+      r'\b([A-Za-z0-9._\-!]{2,32}@[A-Za-z0-9]{2,16})\b',
+      caseSensitive: false,
+    ).firstMatch(text);
+    if (bareVpa != null) {
+      return bareVpa.group(1)!.trim();
     }
 
     return 'Unknown';

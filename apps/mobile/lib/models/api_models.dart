@@ -179,6 +179,46 @@ class ForecastSummary {
   }
 }
 
+class DailySeriesPoint {
+  const DailySeriesPoint({
+    required this.date,
+    required this.debit,
+    required this.credit,
+  });
+
+  final String date;
+  final double debit;
+  final double credit;
+
+  factory DailySeriesPoint.fromJson(Map<String, dynamic> json) {
+    return DailySeriesPoint(
+      date: (json['date'] as String?) ?? '',
+      debit: (json['debit'] as num?)?.toDouble() ?? 0.0,
+      credit: (json['credit'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
+}
+
+class MerchantAggregate {
+  const MerchantAggregate({
+    required this.merchant,
+    required this.amount,
+    required this.count,
+  });
+
+  final String merchant;
+  final double amount;
+  final int count;
+
+  factory MerchantAggregate.fromJson(Map<String, dynamic> json) {
+    return MerchantAggregate(
+      merchant: (json['merchant'] as String?) ?? 'Unknown',
+      amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
+      count: (json['count'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 class OverviewData {
   const OverviewData({
     required this.month,
@@ -187,6 +227,9 @@ class OverviewData {
     required this.needsContextCount,
     required this.categoryBreakdown,
     required this.forecast,
+    this.dailySeries = const [],
+    this.topMerchants = const [],
+    this.topIncomeSources = const [],
   });
 
   final String month;
@@ -195,6 +238,9 @@ class OverviewData {
   final int needsContextCount;
   final List<CategoryBreakdownItem> categoryBreakdown;
   final ForecastSummary forecast;
+  final List<DailySeriesPoint> dailySeries;
+  final List<MerchantAggregate> topMerchants;
+  final List<MerchantAggregate> topIncomeSources;
 
   factory OverviewData.fromJson(Map<String, dynamic> json) {
     final rawBreakdown = json['categoryBreakdown'];
@@ -209,6 +255,30 @@ class OverviewData {
         ? json['forecast'] as Map<String, dynamic>
         : const <String, dynamic>{};
 
+    final rawDaily = json['dailySeries'];
+    final dailySeries = rawDaily is List
+        ? rawDaily
+            .whereType<Map<String, dynamic>>()
+            .map(DailySeriesPoint.fromJson)
+            .toList()
+        : const <DailySeriesPoint>[];
+
+    final rawMerchants = json['topMerchants'];
+    final topMerchants = rawMerchants is List
+        ? rawMerchants
+            .whereType<Map<String, dynamic>>()
+            .map(MerchantAggregate.fromJson)
+            .toList()
+        : const <MerchantAggregate>[];
+
+    final rawIncome = json['topIncomeSources'];
+    final topIncomeSources = rawIncome is List
+        ? rawIncome
+            .whereType<Map<String, dynamic>>()
+            .map(MerchantAggregate.fromJson)
+            .toList()
+        : const <MerchantAggregate>[];
+
     return OverviewData(
       month: (json['month'] as String?) ?? '',
       totalSpend: (json['totalSpend'] as num?)?.toDouble() ?? 0.0,
@@ -216,6 +286,9 @@ class OverviewData {
       needsContextCount: (json['needsContextCount'] as num?)?.toInt() ?? 0,
       categoryBreakdown: breakdown,
       forecast: ForecastSummary.fromJson(rawForecast),
+      dailySeries: dailySeries,
+      topMerchants: topMerchants,
+      topIncomeSources: topIncomeSources,
     );
   }
 }

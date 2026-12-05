@@ -291,6 +291,13 @@ class HybridCategorizer:
                 "categoryConfidence": 0.98,
             }
 
+        if direction.lower() == "credit":
+            return {
+                "category": "Income",
+                "categorySource": "rule",
+                "categoryConfidence": 0.88,
+            }
+
         ml_prediction = self._predict_personal_ml(
             user_id=user_id,
             merchant_raw=merchant_raw,

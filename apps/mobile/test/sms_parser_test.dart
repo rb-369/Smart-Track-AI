@@ -207,5 +207,25 @@ void main() {
       expect(await queue.pendingCount(), 0);
       await queue.close();
     });
+
+    test('BankSmsParser parses IOB credit SMS with payer and generic received SMS', () {
+      final iobCredit = BankSmsParser.parse(
+        'Your a/c XXXXX52 credited for Rs. 500.00 on 2026-12-05 by payer 987xxxxx@ybl, ref 7711223344.-IOB',
+      );
+      expect(iobCredit, isNotNull);
+      expect(iobCredit!.direction, 'credit');
+      expect(iobCredit.amount, 500.0);
+      expect(iobCredit.merchantRaw, '987xxxxx@ybl');
+      expect(iobCredit.bankName, 'IOB');
+      expect(iobCredit.accountLast4, 'XX52');
+
+      final genericReceived = BankSmsParser.parse(
+        'Rs. 1,250.00 credited to a/c XX91 on 05-12-26 by rahul@okicici (UPI Ref 88221144).',
+      );
+      expect(genericReceived, isNotNull);
+      expect(genericReceived!.direction, 'credit');
+      expect(genericReceived.amount, 1250.0);
+      expect(genericReceived.merchantRaw, 'rahul@okicici');
+    });
   });
 }

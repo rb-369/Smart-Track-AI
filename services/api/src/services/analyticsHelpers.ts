@@ -19,6 +19,12 @@ export interface DailySeriesItem {
   credit: number;
 }
 
+export interface MerchantAggregateItem {
+  merchant: string;
+  amount: number;
+  count: number;
+}
+
 export interface MonthlyAggregates {
   month: string;
   totalSpend: number;
@@ -26,6 +32,8 @@ export interface MonthlyAggregates {
   needsContextCount: number;
   categoryBreakdown: CategoryBreakdownItem[];
   dailySeries: DailySeriesItem[];
+  topMerchants: MerchantAggregateItem[];
+  topIncomeSources: MerchantAggregateItem[];
 }
 
 export interface RunRateForecast {
@@ -74,6 +82,8 @@ export async function computeMonthlyAggregates(
     }>;
     categoryBreakdown: CategoryBreakdownItem[];
     dailySeries: DailySeriesItem[];
+    topMerchants: MerchantAggregateItem[];
+    topIncomeSources: MerchantAggregateItem[];
   }>([
     {
       $match: {
@@ -152,6 +162,46 @@ export async function computeMonthlyAggregates(
           },
           { $sort: { date: 1 } },
         ],
+        topMerchants: [
+          { $match: { direction: "debit" } },
+          {
+            $group: {
+              _id: "$merchantNormalized",
+              amount: { $sum: "$amount" },
+              count: { $sum: 1 },
+            },
+          },
+          {
+            $project: {
+              _id: 0,
+              merchant: "$_id",
+              amount: 1,
+              count: 1,
+            },
+          },
+          { $sort: { amount: -1, merchant: 1 } },
+          { $limit: 5 },
+        ],
+        topIncomeSources: [
+          { $match: { direction: "credit" } },
+          {
+            $group: {
+              _id: "$merchantNormalized",
+              amount: { $sum: "$amount" },
+              count: { $sum: 1 },
+            },
+          },
+          {
+            $project: {
+              _id: 0,
+              merchant: "$_id",
+              amount: 1,
+              count: 1,
+            },
+          },
+          { $sort: { amount: -1, merchant: 1 } },
+          { $limit: 5 },
+        ],
       },
     },
   ]);
@@ -164,6 +214,8 @@ export async function computeMonthlyAggregates(
     needsContextCount: totals?.needsContextCount ?? 0,
     categoryBreakdown: result?.categoryBreakdown ?? [],
     dailySeries: result?.dailySeries ?? [],
+    topMerchants: result?.topMerchants ?? [],
+    topIncomeSources: result?.topIncomeSources ?? [],
   };
 }
 

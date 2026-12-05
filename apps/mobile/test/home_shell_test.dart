@@ -248,8 +248,6 @@ void main() {
     expect(find.text('Scan SMS & Sync'), findsOneWidget);
     expect(find.text('Monthly Spend vs. Forecast Pace'), findsOneWidget);
     expect(find.text('IOB •52'), findsOneWidget);
-    expect(find.text('Category Breakdown'), findsOneWidget);
-    expect(find.text('Food & Dining'), findsOneWidget);
 
     // Edit manual balance dialog
     await tester.tap(find.text('IOB •52'));
@@ -259,6 +257,14 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(manualBalance, 18500.0);
+
+    await tester.scrollUntilVisible(
+      find.text('Category Breakdown'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Category Breakdown'), findsOneWidget);
+    expect(find.text('Food & Dining'), findsOneWidget);
 
     // 2. Inbox tab assertions
     await tester.tap(find.text('Inbox'));
