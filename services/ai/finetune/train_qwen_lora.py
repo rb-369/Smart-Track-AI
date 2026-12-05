@@ -9,6 +9,8 @@ running on Colab / cloud GPUs and converting the merged model to GGUF for Ollama
 from __future__ import annotations
 
 import argparse
+import dataclasses
+import inspect
 from pathlib import Path
 import sys
 from typing import Any
@@ -138,32 +140,56 @@ def train(
         data_files["validation"] = str(val_path)
 
     dataset = load_dataset("json", data_files=data_files)
-
-    sft_config = SFTConfig(
-        output_dir=str(out_path),
-        num_train_epochs=epochs,
-        per_device_train_batch_size=batch_size,
-        gradient_accumulation_steps=4,
-        learning_rate=learning_rate,
-        lr_scheduler_type="cosine",
-        warmup_ratio=0.05,
-        logging_steps=5,
-        save_strategy="epoch",
-        eval_strategy="epoch" if has_val else "no",
-        bf16=torch.cuda.is_bf16_supported(),
-        fp16=not torch.cuda.is_bf16_supported(),
-        max_seq_length=max_seq_length,
-        report_to="none",
+    dataset = dataset.map(
+        lambda row: {
+            "text": tokenizer.apply_chat_template(
+                row["messages"],
+                tokenize=False,
+                add_generation_prompt=False,
+            )
+        }
     )
 
-    trainer = SFTTrainer(
-        model=model,
-        args=sft_config,
-        train_dataset=dataset["train"],
-        eval_dataset=dataset["validation"] if has_val else None,
-        processing_class=tokenizer,
-        formatting_func=lambda batch: _format_chatml_records(batch, tokenizer),
-    )
+    sft_fields = {f.name for f in dataclasses.fields(SFTConfig)}
+    sft_kwargs: dict[str, Any] = {
+        "output_dir": str(out_path),
+        "num_train_epochs": epochs,
+        "per_device_train_batch_size": batch_size,
+        "gradient_accumulation_steps": 4,
+        "learning_rate": learning_rate,
+        "lr_scheduler_type": "cosine",
+        "warmup_steps": 2,
+        "logging_steps": 5,
+        "save_strategy": "epoch",
+        "eval_strategy": "epoch" if has_val else "no",
+        "bf16": torch.cuda.is_bf16_supported(),
+        "fp16": not torch.cuda.is_bf16_supported(),
+        "report_to": "none",
+    }
+    if "max_length" in sft_fields:
+        sft_kwargs["max_length"] = max_seq_length
+    elif "max_seq_length" in sft_fields:
+        sft_kwargs["max_seq_length"] = max_seq_length
+    if "dataset_text_field" in sft_fields:
+        sft_kwargs["dataset_text_field"] = "text"
+
+    sft_config = SFTConfig(**{k: v for k, v in sft_kwargs.items() if k in sft_fields})
+
+    trainer_params = inspect.signature(SFTTrainer.__init__).parameters
+    trainer_kwargs: dict[str, Any] = {
+        "model": model,
+        "args": sft_config,
+        "train_dataset": dataset["train"],
+        "eval_dataset": dataset["validation"] if has_val else None,
+    }
+    if "processing_class" in trainer_params:
+        trainer_kwargs["processing_class"] = tokenizer
+    elif "tokenizer" in trainer_params:
+        trainer_kwargs["tokenizer"] = tokenizer
+    if "dataset_text_field" in trainer_params and "dataset_text_field" not in sft_fields:
+        trainer_kwargs["dataset_text_field"] = "text"
+
+    trainer = SFTTrainer(**trainer_kwargs)
 
     trainer.train()
 
