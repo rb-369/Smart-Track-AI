@@ -23,7 +23,7 @@ class LLMAdapter:
         self,
         settings: Settings | None = None,
         scrub_ollama: bool = True,
-        timeout: float = 120.0,
+        timeout: float = 240.0,
     ) -> None:
         self.settings = settings or get_settings()
         self.scrub_ollama = scrub_ollama
@@ -153,6 +153,7 @@ class LLMAdapter:
                 {"role": "user", "content": user_prompt},
             ],
             "stream": False,
+            "options": {"num_predict": 240, "num_ctx": 2048},
         }
         if json_mode:
             payload["format"] = "json"

@@ -364,6 +364,49 @@ def _resolve_ledger_fact_answer(
             [],
         )
 
+    # 6b. Most expensive / largest / highest single purchase
+    if any(k in q for k in ("most expensive", "largest", "biggest", "highest")) and any(
+        k in q for k in ("purchase", "expense", "transaction", "spend", "spent", "payment", "tx")
+    ):
+        from datetime import datetime, timedelta, timezone
+
+        pool = list(month_txs)
+        period_label = f"in {month_label}"
+        if "week" in q and pool:
+            cutoff = datetime.now(timezone.utc) - timedelta(days=7)
+            weekly_pool = []
+            for tx in pool:
+                raw_dt = str(tx.get("occurredAt") or "")
+                try:
+                    dt = datetime.fromisoformat(raw_dt.replace("Z", "+00:00"))
+                    if dt >= cutoff:
+                        weekly_pool.append(tx)
+                except ValueError:
+                    pass
+            if weekly_pool:
+                pool = weekly_pool
+            period_label = "this week"
+
+        debits = [tx for tx in pool if str(tx.get("direction") or "debit") == "debit"]
+        if debits:
+            top_tx = max(debits, key=lambda tx: float(tx.get("amount") or 0.0))
+            amt = float(top_tx.get("amount") or 0.0)
+            merch = str(
+                top_tx.get("merchantNormalized") or top_tx.get("merchantRaw") or "Unknown"
+            )
+            cat = str(top_tx.get("category") or "Uncategorized")
+            date_str = str(top_tx.get("occurredAt") or "")[:10]
+            return (
+                f"Your most expensive purchase {period_label} is INR {amt:.2f} at {merch} ({cat}) on {date_str}.",
+                [_format_num_variants(amt), [merch]],
+                [],
+            )
+        return (
+            f"No debit purchases were recorded {period_label}.",
+            [_format_num_variants(0.0)],
+            [],
+        )
+
     # 7. Spending jump / comparison / total spend (only when asking about overall/monthly total, not a specific merchant)
     if any(
         k in q
@@ -590,12 +633,17 @@ async def ask_insights(
         if verified_answer
         else ""
     )
+    prompt_aggregates = {
+        k: v
+        for k, v in enriched_aggregates.items()
+        if k not in ("dailySeries", "allCategorySpend")
+    }
     user_prompt = (
         f"Question: {payload.question}\n\n"
         f"{verified_prefix}"
         f"{fact_prefix}"
         f"Explicit Facts (JSON): {json.dumps(explicit_facts, default=str)}\n\n"
-        f"Exact Aggregates (JSON):\n{json.dumps(enriched_aggregates, default=str)}\n\n"
+        f"Exact Aggregates (JSON):\n{json.dumps(prompt_aggregates, default=str)}\n\n"
         f"Retrieved Transactions (JSON):\n{json.dumps(compact_retrieved, default=str)}"
     )
 
@@ -651,8 +699,9 @@ async def ask_insights(
             provider = "fallback"
             model_name = "aggregates-fallback"
             answer = (
-                "Unable to generate an AI narrative right now. "
-                f"Summary aggregates: {json.dumps(payload.aggregates, default=str)}"
+                f"For {target_month or 'this month'}, total spend is INR {float(payload.aggregates.get('totalSpend') or 0):.2f} "
+                f"and total income is INR {float(payload.aggregates.get('totalCredit') or 0):.2f}. "
+                f"Top category: {top_cat}; top merchant: {top_merchant}."
             )
 
     return InsightsAskResponse(
