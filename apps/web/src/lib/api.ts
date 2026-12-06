@@ -133,6 +133,51 @@ export interface InsightItem {
   createdAt: string;
 }
 
+export interface MonthlyTrendItem {
+  month: string;
+  totalSpend: number;
+  totalCredit: number;
+  txCount: number;
+}
+
+export interface WeeklyBreakdownItem {
+  weekLabel: string;
+  startDay: number;
+  endDay: number;
+  totalSpend: number;
+  totalCredit: number;
+  txCount: number;
+}
+
+export interface WeekdayBreakdownItem {
+  day: string;
+  totalSpend: number;
+  totalCredit: number;
+  count: number;
+}
+
+export interface HeatmapDayItem {
+  date: string;
+  day: number;
+  weekday: number;
+  debit: number;
+  credit: number;
+  count: number;
+}
+
+export interface AnalyticsTrendsResponse {
+  month: string;
+  totalSpend: number;
+  totalCredit: number;
+  savingsRate: number;
+  activeSpendDays: number;
+  categoryBreakdown: Array<{ category: string; amount: number; count: number }>;
+  monthlyTrend: MonthlyTrendItem[];
+  weeklyBreakdown: WeeklyBreakdownItem[];
+  weekdayBreakdown: WeekdayBreakdownItem[];
+  dailyHeatmap: HeatmapDayItem[];
+}
+
 export interface AskInsightResponse {
   insight: InsightItem;
   answer: string;
@@ -449,6 +494,16 @@ export const api = {
 
   getAnomalies() {
     return apiFetch<{ anomalies: Transaction[] }>("/api/analytics/anomalies");
+  },
+
+  getAnalyticsTrends(params?: { month?: string; months?: number }) {
+    const query = new URLSearchParams();
+    if (params?.month) query.set("month", params.month);
+    if (params?.months) query.set("months", String(params.months));
+    const qs = query.toString();
+    return apiFetch<AnalyticsTrendsResponse>(
+      `/api/analytics/trends${qs ? `?${qs}` : ""}`
+    );
   },
 
   askInsight(question: string, month?: string) {

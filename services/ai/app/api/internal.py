@@ -609,9 +609,16 @@ async def ask_insights(
         except Exception:
             pass
 
+    can_use_tools = inspect.iscoroutinefunction(
+        getattr(llm_adapter, "generate_with_tools", None)
+    )
+    has_plain_generate = inspect.iscoroutinefunction(
+        getattr(llm_adapter, "generate", None)
+    )
+
     try:
-        if inspect.iscoroutinefunction(
-            getattr(llm_adapter, "generate_with_tools", None)
+        if can_use_tools and (
+            provider not in ("ollama", "local") or not has_plain_generate
         ):
             answer = await llm_adapter.generate_with_tools(
                 system_prompt=system_prompt,

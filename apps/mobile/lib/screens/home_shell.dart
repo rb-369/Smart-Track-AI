@@ -7,12 +7,13 @@ import '../services/sms_capture_service.dart';
 import '../services/sms_parser.dart';
 import '../theme/app_theme.dart';
 import '../widgets/server_url_dialog.dart';
+import 'analytics_tab.dart';
 import 'inbox_tab.dart';
 import 'insights_tab.dart';
 import 'overview_tab.dart';
 import 'transactions_tab.dart';
 
-/// 4-tab authenticated app shell: Overview, Inbox, Transactions, Insights.
+/// 5-tab authenticated app shell: Overview, Analytics, Inbox, Transactions, Insights.
 class HomeShell extends StatefulWidget {
   const HomeShell({
     super.key,
@@ -135,6 +136,10 @@ class _HomeShellState extends State<HomeShell> {
         refreshSignal: _refreshSignal,
         onNeedsContextCountChanged: _updateNeedsContextCount,
       ),
+      AnalyticsTab(
+        apiClient: widget.apiClient,
+        refreshSignal: _refreshSignal,
+      ),
       InboxTab(
         apiClient: widget.apiClient,
         refreshSignal: _refreshSignal,
@@ -206,6 +211,11 @@ class _HomeShellState extends State<HomeShell> {
             icon: Icon(Icons.dashboard_outlined),
             selectedIcon: Icon(Icons.dashboard),
             label: 'Overview',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.pie_chart_outline),
+            selectedIcon: Icon(Icons.pie_chart),
+            label: 'Analytics',
           ),
           NavigationDestination(
             icon: Badge(

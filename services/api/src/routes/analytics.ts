@@ -11,6 +11,7 @@ import { Transaction } from "../models/Transaction.js";
 import { aiClient } from "../services/aiClient.js";
 import {
   MONTH_REGEX,
+  computeAnalyticsTrends,
   computeMonthlyAggregates,
   computeRunRateForecast,
   getDefaultMonth,
@@ -215,6 +216,36 @@ export async function analyticsRoutes(app: FastifyInstance): Promise<void> {
         anomalies,
         subscriptions,
       });
+    }
+  );
+
+  app.get(
+    "/analytics/trends",
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const queryParsed = z
+        .object({
+          month: z
+            .string()
+            .trim()
+            .regex(MONTH_REGEX, "Invalid month format (expected YYYY-MM)")
+            .optional(),
+          months: z.coerce.number().int().min(1).max(12).default(6),
+        })
+        .safeParse(request.query);
+      if (!queryParsed.success) {
+        return reply.code(400).send({
+          error: "Validation failed",
+          details: queryParsed.error.flatten().fieldErrors,
+        });
+      }
+
+      const month = queryParsed.data.month ?? getDefaultMonth();
+      const trends = await computeAnalyticsTrends(
+        request.userId!,
+        month,
+        queryParsed.data.months
+      );
+      return reply.code(200).send(trends);
     }
   );
 

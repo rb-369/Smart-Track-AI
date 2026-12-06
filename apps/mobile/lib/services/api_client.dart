@@ -365,6 +365,23 @@ class ApiClient {
     return OverviewData.fromJson(body);
   }
 
+  /// Fetches multi-month trends, weekly breakdown, and heatmap from `GET /api/analytics/trends`.
+  Future<AnalyticsTrendsData> fetchAnalyticsTrends({
+    String? month,
+    int months = 6,
+  }) async {
+    final params = <String>['months=$months'];
+    if (month != null && month.isNotEmpty) {
+      params.add('month=${Uri.encodeQueryComponent(month)}');
+    }
+    final body = await _authorizedJson(
+      'GET',
+      '/api/analytics/trends?${params.join('&')}',
+      fallbackError: 'Failed to load analytics trends',
+    );
+    return AnalyticsTrendsData.fromJson(body);
+  }
+
   /// Fetches transactions from `GET /api/transactions`.
   Future<TransactionsPage> fetchTransactions({
     String? status,

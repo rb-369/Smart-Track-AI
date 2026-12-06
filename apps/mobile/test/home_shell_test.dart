@@ -60,6 +60,37 @@ void main() {
         );
       }
 
+      if (req.method == 'GET' && req.url.path == '/api/analytics/trends') {
+        return http.Response(
+          jsonEncode({
+            'month': '2026-12',
+            'totalSpend': 3200.0,
+            'totalCredit': 15000.0,
+            'savingsRate': 78.7,
+            'activeSpendDays': 4,
+            'categoryBreakdown': [
+              {'category': 'Food & Dining', 'amount': 2200.0, 'count': 3},
+              {'category': 'Transport', 'amount': 1000.0, 'count': 2},
+            ],
+            'monthlyTrend': [
+              {'month': '2026-11', 'totalSpend': 2100.0, 'totalCredit': 14000.0, 'txCount': 4},
+              {'month': '2026-12', 'totalSpend': 3200.0, 'totalCredit': 15000.0, 'txCount': 5},
+            ],
+            'weeklyBreakdown': [
+              {'weekLabel': 'W1 (1-7)', 'startDay': 1, 'endDay': 7, 'totalSpend': 3200.0, 'totalCredit': 15000.0, 'txCount': 5},
+            ],
+            'weekdayBreakdown': [
+              {'day': 'Mon', 'totalSpend': 1200.0, 'totalCredit': 0.0, 'count': 2},
+              {'day': 'Tue', 'totalSpend': 2000.0, 'totalCredit': 0.0, 'count': 3},
+            ],
+            'dailyHeatmap': [
+              {'date': '2026-12-01', 'day': 1, 'weekday': 1, 'debit': 1200.0, 'credit': 15000.0, 'count': 2},
+            ],
+          }),
+          200,
+        );
+      }
+
       if (req.method == 'GET' && req.url.path == '/api/accounts') {
         return http.Response(
           jsonEncode({
@@ -311,5 +342,11 @@ void main() {
     expect(find.text('Unusually high travel charge'), findsOneWidget);
     expect(find.text('Detected Recurring Subscriptions'), findsOneWidget);
     expect(find.text('Spotify'), findsOneWidget);
+
+    // 5. Analytics tab assertions
+    await tester.tap(find.text('Analytics'));
+    await tester.pumpAndSettle();
+    expect(find.text('Savings Rate'), findsOneWidget);
+    expect(find.text('78.7%'), findsOneWidget);
   });
 }

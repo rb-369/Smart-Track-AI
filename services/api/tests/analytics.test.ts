@@ -281,6 +281,24 @@ describe("Analytics, Subscriptions & Insights routes", () => {
       tx3._id.toString(),
     ]);
 
+    // Verify GET /api/analytics/trends
+    const trendsRes = await app.inject({
+      method: "GET",
+      url: "/api/analytics/trends?month=2026-05&months=3",
+      headers: {
+        authorization: `Bearer ${user1.accessToken}`,
+      },
+    });
+    expect(trendsRes.statusCode).toBe(200);
+    const trendsBody = trendsRes.json();
+    expect(trendsBody.month).toBe("2026-05");
+    expect(trendsBody.totalSpend).toBe(4449);
+    expect(trendsBody.totalCredit).toBe(50000);
+    expect(trendsBody.monthlyTrend).toHaveLength(3);
+    expect(trendsBody.weeklyBreakdown.length).toBeGreaterThanOrEqual(4);
+    expect(trendsBody.weekdayBreakdown).toHaveLength(7);
+    expect(trendsBody.dailyHeatmap).toHaveLength(31);
+
     await app.close();
   });
 

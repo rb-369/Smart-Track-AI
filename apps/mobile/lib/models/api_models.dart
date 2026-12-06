@@ -391,3 +391,169 @@ class AskInsightResult {
   final String modelName;
   final String provider;
 }
+
+class MonthlyTrendItem {
+  const MonthlyTrendItem({
+    required this.month,
+    required this.totalSpend,
+    required this.totalCredit,
+    required this.txCount,
+  });
+
+  final String month;
+  final double totalSpend;
+  final double totalCredit;
+  final int txCount;
+
+  factory MonthlyTrendItem.fromJson(Map<String, dynamic> json) {
+    return MonthlyTrendItem(
+      month: (json['month'] as String?) ?? '',
+      totalSpend: (json['totalSpend'] as num?)?.toDouble() ?? 0,
+      totalCredit: (json['totalCredit'] as num?)?.toDouble() ?? 0,
+      txCount: (json['txCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class WeeklyBreakdownItem {
+  const WeeklyBreakdownItem({
+    required this.weekLabel,
+    required this.startDay,
+    required this.endDay,
+    required this.totalSpend,
+    required this.totalCredit,
+    required this.txCount,
+  });
+
+  final String weekLabel;
+  final int startDay;
+  final int endDay;
+  final double totalSpend;
+  final double totalCredit;
+  final int txCount;
+
+  factory WeeklyBreakdownItem.fromJson(Map<String, dynamic> json) {
+    return WeeklyBreakdownItem(
+      weekLabel: (json['weekLabel'] as String?) ?? '',
+      startDay: (json['startDay'] as num?)?.toInt() ?? 1,
+      endDay: (json['endDay'] as num?)?.toInt() ?? 7,
+      totalSpend: (json['totalSpend'] as num?)?.toDouble() ?? 0,
+      totalCredit: (json['totalCredit'] as num?)?.toDouble() ?? 0,
+      txCount: (json['txCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class WeekdayBreakdownItem {
+  const WeekdayBreakdownItem({
+    required this.day,
+    required this.totalSpend,
+    required this.totalCredit,
+    required this.count,
+  });
+
+  final String day;
+  final double totalSpend;
+  final double totalCredit;
+  final int count;
+
+  factory WeekdayBreakdownItem.fromJson(Map<String, dynamic> json) {
+    return WeekdayBreakdownItem(
+      day: (json['day'] as String?) ?? '',
+      totalSpend: (json['totalSpend'] as num?)?.toDouble() ?? 0,
+      totalCredit: (json['totalCredit'] as num?)?.toDouble() ?? 0,
+      count: (json['count'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class HeatmapDayItem {
+  const HeatmapDayItem({
+    required this.date,
+    required this.day,
+    required this.weekday,
+    required this.debit,
+    required this.credit,
+    required this.count,
+  });
+
+  final String date;
+  final int day;
+  final int weekday;
+  final double debit;
+  final double credit;
+  final int count;
+
+  factory HeatmapDayItem.fromJson(Map<String, dynamic> json) {
+    return HeatmapDayItem(
+      date: (json['date'] as String?) ?? '',
+      day: (json['day'] as num?)?.toInt() ?? 1,
+      weekday: (json['weekday'] as num?)?.toInt() ?? 0,
+      debit: (json['debit'] as num?)?.toDouble() ?? 0,
+      credit: (json['credit'] as num?)?.toDouble() ?? 0,
+      count: (json['count'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class AnalyticsTrendsData {
+  const AnalyticsTrendsData({
+    required this.month,
+    required this.totalSpend,
+    required this.totalCredit,
+    required this.savingsRate,
+    required this.activeSpendDays,
+    required this.categoryBreakdown,
+    required this.monthlyTrend,
+    required this.weeklyBreakdown,
+    required this.weekdayBreakdown,
+    required this.dailyHeatmap,
+  });
+
+  final String month;
+  final double totalSpend;
+  final double totalCredit;
+  final double savingsRate;
+  final int activeSpendDays;
+  final List<CategoryBreakdownItem> categoryBreakdown;
+  final List<MonthlyTrendItem> monthlyTrend;
+  final List<WeeklyBreakdownItem> weeklyBreakdown;
+  final List<WeekdayBreakdownItem> weekdayBreakdown;
+  final List<HeatmapDayItem> dailyHeatmap;
+
+  factory AnalyticsTrendsData.fromJson(Map<String, dynamic> json) {
+    final cats = (json['categoryBreakdown'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(CategoryBreakdownItem.fromJson)
+        .toList();
+    final mTrend = (json['monthlyTrend'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(MonthlyTrendItem.fromJson)
+        .toList();
+    final wTrend = (json['weeklyBreakdown'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(WeeklyBreakdownItem.fromJson)
+        .toList();
+    final wdTrend = (json['weekdayBreakdown'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(WeekdayBreakdownItem.fromJson)
+        .toList();
+    final heat = (json['dailyHeatmap'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(HeatmapDayItem.fromJson)
+        .toList();
+
+    return AnalyticsTrendsData(
+      month: (json['month'] as String?) ?? '',
+      totalSpend: (json['totalSpend'] as num?)?.toDouble() ?? 0,
+      totalCredit: (json['totalCredit'] as num?)?.toDouble() ?? 0,
+      savingsRate: (json['savingsRate'] as num?)?.toDouble() ?? 0,
+      activeSpendDays: (json['activeSpendDays'] as num?)?.toInt() ?? 0,
+      categoryBreakdown: cats,
+      monthlyTrend: mTrend,
+      weeklyBreakdown: wTrend,
+      weekdayBreakdown: wdTrend,
+      dailyHeatmap: heat,
+    );
+  }
+}
